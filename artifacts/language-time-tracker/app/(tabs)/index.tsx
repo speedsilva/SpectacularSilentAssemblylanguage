@@ -7,13 +7,10 @@ import { useColors } from '@/hooks/useColors';
 import {
   formatDuration,
   formatWeekRange,
-  getActivityType,
   getWeekStart,
   useTracker,
 } from '@/context/TrackerContext';
-import { activityColors } from '@/constants/colors';
 import {
-  ActivityLegend,
   IconButton,
   LogRow,
   ScreenHeader,
@@ -99,22 +96,22 @@ export default function DashboardScreen() {
           }
         />
 
-        <View style={[styles.heroCard, { backgroundColor: colors.foreground }]}>
+        <View style={[styles.heroCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.heroTop}>
             <View>
-              <Text style={styles.heroLabel}>ALL-TIME PRACTICE</Text>
-              <Text style={styles.heroValue}>{formatDuration(totalMs)}</Text>
+              <Text style={[styles.heroLabel, { color: colors.primary }]}>ALL-TIME PRACTICE</Text>
+              <Text style={[styles.heroValue, { color: colors.foreground }]}>{formatDuration(totalMs)}</Text>
             </View>
-            <View style={styles.heroIcon}>
-              <Feather name="clock" size={21} color={colors.foreground} />
+            <View style={[styles.heroIcon, { backgroundColor: colors.primary }]}>
+              <Feather name="clock" size={21} color={colors.primaryForeground} />
             </View>
           </View>
-          <View style={styles.heroBottom}>
-            <Text style={styles.heroSub}>{logs.length.toLocaleString()} recorded sessions</Text>
+          <View style={[styles.heroBottom, { borderTopColor: colors.border }]}>
+            <Text style={[styles.heroSub, { color: colors.mutedForeground }]}>{logs.length.toLocaleString()} recorded sessions</Text>
             <View style={styles.languageStack}>
               {activeLanguages.map((code) => (
-                <View key={code} style={[styles.languageBubble, { backgroundColor: colors.primary }]}>
-                  <Text style={styles.languageBubbleText}>{code.toUpperCase()}</Text>
+                <View key={code} style={[styles.languageBubble, { backgroundColor: colors.primary, borderColor: colors.card }]}>
+                  <Text style={[styles.languageBubbleText, { color: colors.primaryForeground }]}>{code.toUpperCase()}</Text>
                 </View>
               ))}
             </View>
@@ -150,7 +147,7 @@ export default function DashboardScreen() {
           <View style={styles.chart}>
             {dayBars.map((bar, index) => (
               <View key={`${focusWeek}-${index}`} style={styles.chartColumn}>
-                <View style={styles.chartTrack}>
+              <View style={[styles.chartTrack, { backgroundColor: colors.muted }]}>
                   <View
                     style={[
                       styles.chartBar,
@@ -184,27 +181,8 @@ export default function DashboardScreen() {
           ))}
         </View>
 
-        <PrimaryDashboardButton onPress={() => router.push('/add-log')} />
       </ScrollView>
     </View>
-  );
-}
-
-function PrimaryDashboardButton({ onPress }: { onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      testID="Log time"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.quickAdd,
-        { backgroundColor: colors.primary },
-        pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
-      ]}
-    >
-      <Feather name="plus" size={20} color={colors.primaryForeground} />
-      <Text style={[styles.quickAddText, { color: colors.primaryForeground }]}>Log time</Text>
-    </Pressable>
   );
 }
 
@@ -225,16 +203,16 @@ const styles = StyleSheet.create({
   loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   loadingTitle: { fontFamily: 'Inter_700Bold', fontSize: 20 },
   loadingText: { fontFamily: 'Inter_400Regular', fontSize: 14, marginTop: 8, textAlign: 'center' },
-  heroCard: { borderRadius: 24, padding: 20, marginBottom: 12 },
+  heroCard: { borderRadius: 24, borderWidth: 1, padding: 20, marginBottom: 12 },
   heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  heroLabel: { color: '#AEB8C7', fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.2 },
-  heroValue: { color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 40, letterSpacing: -1.6, marginTop: 8 },
-  heroIcon: { backgroundColor: '#FFFFFF', borderRadius: 19, width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  heroBottom: { borderTopColor: '#334052', borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, paddingTop: 14 },
-  heroSub: { color: '#AEB8C7', fontFamily: 'Inter_500Medium', fontSize: 12 },
+  heroLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.2 },
+  heroValue: { fontFamily: 'Inter_700Bold', fontSize: 40, letterSpacing: -1.6, marginTop: 8 },
+  heroIcon: { borderRadius: 19, width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  heroBottom: { borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, paddingTop: 14 },
+  heroSub: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   languageStack: { flexDirection: 'row' },
-  languageBubble: { borderColor: '#202A38', borderWidth: 2, borderRadius: 14, height: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center', marginLeft: -5 },
-  languageBubbleText: { color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 8 },
+  languageBubble: { borderWidth: 2, borderRadius: 14, height: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center', marginLeft: -5 },
+  languageBubbleText: { fontFamily: 'Inter_700Bold', fontSize: 8 },
   metricRow: { flexDirection: 'row', gap: 12, marginBottom: 22 },
   metricCard: { borderRadius: 18, borderWidth: 1, flex: 1, minHeight: 112, padding: 15 },
   metricLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 0.8 },
@@ -244,12 +222,10 @@ const styles = StyleSheet.create({
   weekLabel: { fontFamily: 'Inter_500Medium', fontSize: 11 },
   chart: { flexDirection: 'row', height: 116, gap: 12, marginTop: 10 },
   chartColumn: { alignItems: 'center', flex: 1, gap: 8 },
-  chartTrack: { backgroundColor: '#EEF1F5', borderRadius: 5, flex: 1, justifyContent: 'flex-end', overflow: 'hidden', width: 10 },
+  chartTrack: { borderRadius: 5, flex: 1, justifyContent: 'flex-end', overflow: 'hidden', width: 10 },
   chartBar: { borderRadius: 5, minHeight: 3, width: '100%' },
   chartLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
   chartFooter: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 9 },
   section: { marginBottom: 10 },
   seeAll: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  quickAdd: { borderRadius: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, marginTop: 6, marginBottom: 8 },
-  quickAddText: { fontFamily: 'Inter_700Bold', fontSize: 15 },
 });
