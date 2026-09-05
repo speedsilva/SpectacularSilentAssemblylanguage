@@ -1,5 +1,4 @@
 {
-  "packageManager": "pnpm@10.26.1",
   "name": "workspace",
   "version": "0.0.0",
   "license": "MIT",
@@ -14,6 +13,7 @@
     "@replit/connectors-sdk": "^0.4.1"
   },
   "devDependencies": {
+    "expo": "latest",
     "prettier": "^3.9.6",
     "typescript": "~5.9.3"
   }

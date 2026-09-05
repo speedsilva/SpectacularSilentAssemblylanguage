@@ -10,7 +10,9 @@
     "ios": {
       "supportsTablet": false
     },
-    "android": {},
+    "android": {
+      "package": "com.speedsilva.languagetimetracker"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
@@ -19,10 +21,17 @@
       "image": "./assets/images/icon.png",
       "resizeMode": "contain"
     },
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router"
+    ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8ea4e5c9-5cd1-47b9-828f-36592b48667a"
+      }
     }
   }
 }

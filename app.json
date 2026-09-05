@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "e14cc92d-2706-45d8-9da4-f489a0c976ca"
+      }
+    },
+    "android": {
+      "package": "com.speedsilvasteam.workspace"
+    }
+  }
+}
