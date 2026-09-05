@@ -24,6 +24,8 @@ function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerBackTitle: 'Back' }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="add-log" options={{ headerShown: false }} />
+      <Stack.Screen name="edit-log" options={{ headerShown: false }} />
     </Stack>
   );
 }

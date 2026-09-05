@@ -113,13 +113,13 @@ export function LoadingState() {
   );
 }
 
-export function ActivityPill({ type }: { type: ActivityType }) {
+export function ActivityPill({ type, label }: { type: ActivityType; label?: string }) {
   const colors = useColors();
   const typeColor = activityColors[type];
   return (
     <View style={[styles.activityPill, { backgroundColor: `${typeColor}1A` }]}>
       <View style={[styles.pillDot, { backgroundColor: typeColor }]} />
-      <Text style={[styles.activityPillText, { color: colors.foreground }]}>{type}</Text>
+      <Text style={[styles.activityPillText, { color: colors.foreground }]}>{label ?? type}</Text>
     </View>
   );
 }
@@ -142,16 +142,33 @@ export function LanguagePill({ code }: { code: string }) {
 export function LogRow({
   log,
   onDelete,
+  onEdit,
   compact = false,
 }: {
   log: ImportedLog;
   onDelete?: () => void;
+  onEdit?: () => void;
   compact?: boolean;
 }) {
   const colors = useColors();
-  const type = getActivityType(log.activityName);
+  const types = (log.activityTypes?.filter((value): value is ActivityType =>
+    value in activityColors,
+  ) ?? [getActivityType(log.activityName)]);
+  const type = types[0] ?? getActivityType(log.activityName);
+  const typeLabel = types.join(' + ');
   return (
-    <View style={[styles.logRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${log.activityName}`}
+      testID={`edit-${log.id}`}
+      onPress={onEdit}
+      disabled={!onEdit}
+      style={({ pressed }) => [
+        styles.logRow,
+        { backgroundColor: colors.card, borderColor: colors.border },
+        pressed && styles.pressed,
+      ]}
+    >
       <View style={[styles.logMarker, { backgroundColor: getLanguageColor(log.languageCode) }]} />
       <View style={styles.logMain}>
         <View style={styles.logTopLine}>
@@ -166,7 +183,7 @@ export function LogRow({
           <Text style={[styles.logDate, { color: colors.mutedForeground }]}>
             {formatLogDate(log.attributedDate)} · {formatClock(log.startTime)}
           </Text>
-          <ActivityPill type={type} />
+          <ActivityPill type={type} label={typeLabel} />
         </View>
         {!compact && log.nickname ? (
           <Text numberOfLines={1} style={[styles.logNote, { color: colors.mutedForeground }]}>
@@ -180,12 +197,13 @@ export function LogRow({
           testID={`delete-${log.id}`}
           onPress={onDelete}
           hitSlop={8}
+          onStartShouldSetResponder={() => true}
           style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
         >
           <Feather name="trash-2" size={16} color={colors.mutedForeground} />
         </Pressable>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 

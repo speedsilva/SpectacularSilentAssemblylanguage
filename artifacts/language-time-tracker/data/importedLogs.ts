@@ -7,6 +7,8 @@ export interface ImportedLog {
   activityName: string;
   nickname: string;
   note: string;
+  activityTypes?: string[];
+  activityMode?: 'Active' | 'Freeflow' | 'Passive';
 }
 
 export const importedLogs: ImportedLog[] = [

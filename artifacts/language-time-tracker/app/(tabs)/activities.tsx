@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { getLanguageName, useTracker } from '@/context/TrackerContext';
 import { ActivityLegend, IconButton, LoadingState, LogRow, ScreenHeader, uiStyles } from '@/components/TrackerUI';
+import { exportLogsAsSpreadsheet } from '@/utils/csvExport';
 
 export default function ActivitiesScreen() {
   const colors = useColors();
@@ -38,6 +39,12 @@ export default function ActivitiesScreen() {
     ]);
   };
 
+  const exportSpreadsheet = () => {
+    exportLogsAsSpreadsheet(logs).catch(() => {
+      Alert.alert('Export failed', 'The spreadsheet could not be created. Please try again.');
+    });
+  };
+
   if (isLoading) return <LoadingState />;
 
   return (
@@ -46,7 +53,11 @@ export default function ActivitiesScreen() {
         data={filteredLogs}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <LogRow log={item} onDelete={() => confirmDelete(item.id, item.activityName)} />
+          <LogRow
+            log={item}
+            onEdit={() => router.push({ pathname: '/edit-log', params: { id: item.id } })}
+            onDelete={() => confirmDelete(item.id, item.activityName)}
+          />
         )}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
@@ -62,11 +73,18 @@ export default function ActivitiesScreen() {
               title="Activities"
               subtitle={`${logs.length.toLocaleString()} sessions imported and ready to explore.`}
               action={
-                <IconButton
-                  icon="plus"
-                  accessibilityLabel="Add a language log"
-                  onPress={() => router.push('/add-log')}
-                />
+                <View style={styles.headerActions}>
+                  <IconButton
+                    icon="download"
+                    accessibilityLabel="Export spreadsheet"
+                    onPress={exportSpreadsheet}
+                  />
+                  <IconButton
+                    icon="plus"
+                    accessibilityLabel="Add a language log"
+                    onPress={() => router.push('/add-log')}
+                  />
+                </View>
               }
             />
             <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -132,6 +150,7 @@ export default function ActivitiesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerActions: { flexDirection: 'row', gap: 8 },
   searchBox: { alignItems: 'center', borderRadius: 15, borderWidth: 1, flexDirection: 'row', gap: 10, minHeight: 50, paddingHorizontal: 14, marginBottom: 13 },
   searchInput: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 14, minHeight: 48 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 17 },

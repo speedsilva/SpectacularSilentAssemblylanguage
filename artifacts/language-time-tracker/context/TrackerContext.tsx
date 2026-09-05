@@ -14,10 +14,12 @@ import { activityColors } from '@/constants/colors';
 export type { ImportedLog };
 
 export type ActivityType = keyof typeof activityColors;
+export type ActivityMode = 'Active' | 'Freeflow' | 'Passive';
 
 export interface NewLogInput {
   languageCode: string;
-  activityType: ActivityType;
+  activityTypes: ActivityType[];
+  activityMode: ActivityMode;
   activityName: string;
   durationMinutes: number;
   note?: string;
@@ -27,6 +29,7 @@ interface TrackerContextValue {
   logs: ImportedLog[];
   isLoading: boolean;
   addLog: (input: NewLogInput) => void;
+  updateLog: (id: string, input: NewLogInput) => void;
   removeLog: (id: string) => void;
 }
 
@@ -200,7 +203,7 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isLoading && logs.length > 0) {
+    if (!isLoading) {
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(logs)).catch(() => undefined);
     }
   }, [isLoading, logs]);
@@ -214,11 +217,34 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
       attributedDate: toDateKey(now),
       durationMs: Math.round(input.durationMinutes * 60000),
       startTime: start.toISOString(),
-      activityName: input.activityName.trim() || input.activityType,
+      activityName: input.activityName.trim() || input.activityTypes.join(' + ') || 'Language practice',
       nickname: 'Added today',
       note: input.note?.trim() ?? '',
+      activityTypes: input.activityTypes,
+      activityMode: input.activityMode,
     };
     setLogs((current) => [newLog, ...current]);
+  }, []);
+
+  const updateLog = useCallback((id: string, input: NewLogInput) => {
+    setLogs((current) =>
+      current.map((log) =>
+        log.id === id
+          ? {
+              ...log,
+              languageCode: input.languageCode,
+              durationMs: Math.round(input.durationMinutes * 60000),
+              activityName:
+                input.activityName.trim() ||
+                input.activityTypes.join(' + ') ||
+                'Language practice',
+              note: input.note?.trim() ?? '',
+              activityTypes: input.activityTypes,
+              activityMode: input.activityMode,
+            }
+          : log,
+      ),
+    );
   }, []);
 
   const removeLog = useCallback((id: string) => {
@@ -226,8 +252,8 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ logs, isLoading, addLog, removeLog }),
-    [addLog, isLoading, logs, removeLog],
+    () => ({ logs, isLoading, addLog, updateLog, removeLog }),
+    [addLog, isLoading, logs, removeLog, updateLog],
   );
 
   return <TrackerContext.Provider value={value}>{children}</TrackerContext.Provider>;
