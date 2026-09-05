@@ -13,7 +13,9 @@ import {
 } from '@expo-google-fonts/inter';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { TrackerProvider } from '@/context/TrackerContext';
+import { SettingsProvider, useSettings } from '@/context/SettingsContext';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -21,12 +23,27 @@ SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
 
 function RootLayoutNav() {
+  const { isDark } = useSettings();
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back' }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="add-log" options={{ headerShown: false }} />
-      <Stack.Screen name="edit-log" options={{ headerShown: false }} />
-    </Stack>
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerBackTitle: 'Back' }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="add-log" options={{ headerShown: false }} />
+        <Stack.Screen name="edit-log" options={{ headerShown: false }} />
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
+      </Stack>
+    </>
+  );
+}
+
+function AppProviders() {
+  return (
+    <SettingsProvider>
+      <TrackerProvider>
+        <RootLayoutNav />
+      </TrackerProvider>
+    </SettingsProvider>
   );
 }
 
@@ -52,9 +69,7 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView>
             <KeyboardProvider>
-              <TrackerProvider>
-                <RootLayoutNav />
-              </TrackerProvider>
+              <AppProviders />
             </KeyboardProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>

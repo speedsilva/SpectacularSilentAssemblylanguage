@@ -1,5 +1,5 @@
-import { useColorScheme } from 'react-native';
-import colors from '@/constants/colors';
+import colors, { accentPalettes } from '@/constants/colors';
+import { useSettings } from '@/context/SettingsContext';
 
 /**
  * Returns the design tokens for the current color scheme.
@@ -14,10 +14,8 @@ import colors from '@/constants/colors';
  * device's appearance setting.
  */
 export function useColors() {
-  const scheme = useColorScheme();
-  const palette =
-    scheme === 'dark' && 'dark' in colors
-      ? colors.dark
-      : colors.light;
-  return { ...palette, radius: colors.radius };
+  const { accent, isDark } = useSettings();
+  const palette = isDark ? colors.dark : colors.light;
+  const accentPalette = accentPalettes[accent][isDark ? 'dark' : 'light'];
+  return { ...palette, ...accentPalette, radius: colors.radius };
 }

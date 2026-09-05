@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { getLanguageName, useTracker } from '@/context/TrackerContext';
 import { ActivityLegend, IconButton, LoadingState, LogRow, ScreenHeader, uiStyles } from '@/components/TrackerUI';
-import { exportLogsAsSpreadsheet } from '@/utils/csvExport';
 
 export default function ActivitiesScreen() {
   const colors = useColors();
@@ -39,12 +38,6 @@ export default function ActivitiesScreen() {
     ]);
   };
 
-  const exportSpreadsheet = () => {
-    exportLogsAsSpreadsheet(logs).catch(() => {
-      Alert.alert('Export failed', 'The spreadsheet could not be created. Please try again.');
-    });
-  };
-
   if (isLoading) return <LoadingState />;
 
   return (
@@ -75,9 +68,9 @@ export default function ActivitiesScreen() {
               action={
                 <View style={styles.headerActions}>
                   <IconButton
-                    icon="download"
-                    accessibilityLabel="Export spreadsheet"
-                    onPress={exportSpreadsheet}
+                    icon="settings"
+                    accessibilityLabel="Open settings"
+                    onPress={() => router.push('/settings')}
                   />
                   <IconButton
                     icon="plus"

@@ -1,9 +1,11 @@
-import React, { useMemo } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
+import { useSettings } from '@/context/SettingsContext';
+import { portugueseMilestones, getPortugueseMilestone } from '@/constants/milestones';
 import {
   formatDuration,
   formatWeekRange,
@@ -22,6 +24,9 @@ export default function DashboardScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { logs, isLoading } = useTracker();
+  const { milestoneTargetHours, setMilestoneTargetHours } = useSettings();
+  const [milestoneInput, setMilestoneInput] = useState(String(milestoneTargetHours));
+  useEffect(() => setMilestoneInput(String(milestoneTargetHours)), [milestoneTargetHours]);
 
   const sortedLogs = useMemo(
     () =>
@@ -69,6 +74,15 @@ export default function DashboardScreen() {
   const activeLanguages = [...new Set(logs.map((log) => log.languageCode))].slice(0, 4);
   const activeWeeks = new Set(logs.map((log) => getWeekStart(log.attributedDate)));
   const recent = sortedLogs.slice(0, 4);
+  const portugueseHours = useMemo(
+    () =>
+      logs
+        .filter((log) => log.languageCode === 'pt')
+        .reduce((sum, log) => sum + log.durationMs, 0) / 3600000,
+    [logs],
+  );
+  const milestone = getPortugueseMilestone(milestoneTargetHours);
+  const milestoneProgress = Math.min(portugueseHours / milestoneTargetHours, 1);
 
   if (isLoading) return <LoadingScreen />;
 
@@ -88,11 +102,10 @@ export default function DashboardScreen() {
           title="Make time to be understood."
           subtitle="A clear picture of the hours you are putting in."
           action={
-            <IconButton
-              icon="plus"
-              accessibilityLabel="Add a language log"
-              onPress={() => router.push('/add-log')}
-            />
+            <View style={styles.headerActions}>
+              <IconButton icon="settings" accessibilityLabel="Open settings" onPress={() => router.push('/settings')} />
+              <IconButton icon="plus" accessibilityLabel="Add a language log" onPress={() => router.push('/add-log')} />
+            </View>
           }
         />
 
@@ -135,6 +148,59 @@ export default function DashboardScreen() {
           </View>
         </View>
 
+        <View style={[styles.milestoneCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.milestoneHeader}>
+            <View style={styles.milestoneCopy}>
+              <Text style={[styles.milestoneEyebrow, { color: colors.primary }]}>PORTUGUESE MILESTONE</Text>
+              <Text style={[styles.milestoneTitle, { color: colors.foreground }]} numberOfLines={1}>
+                {milestone ? `${milestone.level} · ${milestone.label}` : 'Personal milestone'}
+              </Text>
+              <Text style={[styles.milestoneSubtitle, { color: colors.mutedForeground }]}>
+                {Math.max(milestoneTargetHours - portugueseHours, 0).toFixed(1)} hours to your next target
+              </Text>
+            </View>
+            <View style={[styles.milestoneInputWrap, { backgroundColor: colors.accent, borderColor: colors.primary }]}>
+              <TextInput
+                accessibilityLabel="Next milestone hours"
+                testID="Next milestone hours"
+                value={milestoneInput}
+                onChangeText={(value) => {
+                  const clean = value.replace(/[^0-9]/g, '');
+                  setMilestoneInput(clean);
+                  if (clean) setMilestoneTargetHours(Number(clean));
+                }}
+                keyboardType="number-pad"
+                style={[styles.milestoneInput, { color: colors.accentForeground }]}
+              />
+              <Text style={[styles.milestoneInputSuffix, { color: colors.accentForeground }]}>h</Text>
+            </View>
+          </View>
+          <View style={[styles.milestoneTrack, { backgroundColor: colors.muted }]}>
+            <View style={[styles.milestoneFill, { backgroundColor: colors.primary, width: `${milestoneProgress * 100}%` }]} />
+          </View>
+          <View style={styles.milestoneMeta}>
+            <Text style={[styles.milestoneMetaText, { color: colors.foreground }]}>
+              {portugueseHours.toFixed(1)}h logged
+            </Text>
+            <Text style={[styles.milestoneMetaText, { color: colors.mutedForeground }]}>
+              Goal: {milestoneTargetHours}h
+            </Text>
+          </View>
+          <View style={styles.milestoneLadder}>
+            {portugueseMilestones.map((item) => (
+              <View key={item.level} style={styles.milestoneStep}>
+                <View style={[styles.milestoneDot, { backgroundColor: portugueseHours >= item.hours ? colors.primary : colors.border }]} />
+                <Text style={[styles.milestoneLevel, { color: colors.foreground }]} numberOfLines={1}>
+                  {item.level}
+                </Text>
+                <Text style={[styles.milestoneHours, { color: colors.mutedForeground }]} numberOfLines={1}>
+                  {item.hours}h
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
         <View style={[styles.rhythmCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <SectionTitle
             title="Your rhythm"
@@ -147,7 +213,7 @@ export default function DashboardScreen() {
           <View style={styles.chart}>
             {dayBars.map((bar, index) => (
               <View key={`${focusWeek}-${index}`} style={styles.chartColumn}>
-              <View style={[styles.chartTrack, { backgroundColor: colors.muted }]}>
+                <View style={[styles.chartTrack, { backgroundColor: colors.muted }]}>
                   <View
                     style={[
                       styles.chartBar,
@@ -200,6 +266,7 @@ function LoadingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerActions: { flexDirection: 'row', gap: 8 },
   loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   loadingTitle: { fontFamily: 'Inter_700Bold', fontSize: 20 },
   loadingText: { fontFamily: 'Inter_400Regular', fontSize: 14, marginTop: 8, textAlign: 'center' },
@@ -218,6 +285,24 @@ const styles = StyleSheet.create({
   metricLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 0.8 },
   metricValue: { fontFamily: 'Inter_700Bold', fontSize: 25, letterSpacing: -0.6, marginTop: 10 },
   metricCaption: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 6 },
+  milestoneCard: { borderRadius: 20, borderWidth: 1, marginBottom: 22, padding: 16 },
+  milestoneHeader: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between', width: '100%' },
+  milestoneCopy: { flex: 1, flexShrink: 1, minWidth: 0 },
+  milestoneEyebrow: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.1 },
+  milestoneTitle: { fontFamily: 'Inter_700Bold', fontSize: 18, marginTop: 4 },
+  milestoneSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 15, marginTop: 3 },
+  milestoneInputWrap: { alignItems: 'center', borderRadius: 12, borderWidth: 1, flexDirection: 'row', paddingHorizontal: 10, height: 36, flexShrink: 0 },
+  milestoneInput: { fontFamily: 'Inter_700Bold', fontSize: 18, width: 48, padding: 0, textAlign: 'right', height: 24 },
+  milestoneInputSuffix: { fontFamily: 'Inter_700Bold', fontSize: 12, marginLeft: 2 },
+  milestoneTrack: { borderRadius: 5, height: 9, marginTop: 16, overflow: 'hidden' },
+  milestoneFill: { borderRadius: 5, height: '100%' },
+  milestoneMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  milestoneMetaText: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
+  milestoneLadder: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, gap: 2 },
+  milestoneStep: { alignItems: 'center', flex: 1, minWidth: 0 },
+  milestoneDot: { borderRadius: 5, height: 9, marginBottom: 6, width: 9 },
+  milestoneLevel: { fontFamily: 'Inter_700Bold', fontSize: 10, textAlign: 'center' },
+  milestoneHours: { fontFamily: 'Inter_400Regular', fontSize: 9, marginTop: 2, textAlign: 'center' },
   rhythmCard: { borderRadius: 20, borderWidth: 1, padding: 16, marginBottom: 26 },
   weekLabel: { fontFamily: 'Inter_500Medium', fontSize: 11 },
   chart: { flexDirection: 'row', height: 116, gap: 12, marginTop: 10 },

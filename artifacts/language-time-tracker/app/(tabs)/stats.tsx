@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
-import { activityColors } from '@/constants/colors';
+import { activityChartColors, activityColors } from '@/constants/colors';
 import {
   ActivityType,
   formatDuration,
@@ -51,16 +51,16 @@ export default function StatsScreen() {
   }, [logs]);
 
   const pieSegments = useMemo(() => {
-    const top = activities.slice(0, 6).map((activity) => ({
+    const top = activities.slice(0, 6).map((activity, index) => ({
       label: activity.label,
       value: activity.value,
-      color: activityColors[activity.type],
+      color: activityChartColors[index],
     }));
     const otherValue = activities.slice(6).reduce((sum, activity) => sum + activity.value, 0);
     return otherValue > 0
-      ? [...top, { label: 'Other activities', value: otherValue, color: colors.mutedForeground }]
+      ? [...top, { label: 'Other activities', value: otherValue, color: activityChartColors[top.length] }]
       : top;
-  }, [activities, colors.mutedForeground]);
+  }, [activities]);
 
   const languages = useMemo(() => {
     const grouped = new Map<string, number>();
@@ -92,11 +92,10 @@ export default function StatsScreen() {
           title="Statistics"
           subtitle="See where your practice time is going."
           action={
-            <IconButton
-              icon="plus"
-              accessibilityLabel="Add a language log"
-              onPress={() => router.push('/add-log')}
-            />
+            <View style={styles.headerActions}>
+              <IconButton icon="settings" accessibilityLabel="Open settings" onPress={() => router.push('/settings')} />
+              <IconButton icon="plus" accessibilityLabel="Add a language log" onPress={() => router.push('/add-log')} />
+            </View>
           }
         />
 
@@ -148,7 +147,7 @@ export default function StatsScreen() {
             Your most-used activity labels, kept as they appeared in the spreadsheet.
           </Text>
           <View style={styles.pieRow}>
-            <PieChart segments={pieSegments} />
+            <PieChart segments={pieSegments} holeColor={colors.card} />
             <View style={styles.pieLegend}>
               {pieSegments.map((segment) => {
                 const percentage = total ? Math.round((segment.value / total) * 100) : 0;
@@ -225,8 +224,10 @@ function WeeklyVerticalChart({
 
 function PieChart({
   segments,
+  holeColor,
 }: {
   segments: { label: string; value: number; color: string }[];
+  holeColor: string;
 }) {
   const size = 136;
   const center = size / 2;
@@ -247,7 +248,7 @@ function PieChart({
         cursor += sweep;
         return <Path key={segment.label} d={path} fill={segment.color} />;
       })}
-      <Path d={`M ${center} ${center - 29} A 29 29 0 1 1 ${center - 0.01} ${center - 29} Z`} fill="white" />
+      <Path d={`M ${center} ${center - 29} A 29 29 0 1 1 ${center - 0.01} ${center - 29} Z`} fill={holeColor} />
     </Svg>
   );
 }
@@ -291,6 +292,7 @@ function BarRow({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerActions: { flexDirection: 'row', gap: 8 },
   totalCard: { borderRadius: 22, padding: 20, marginBottom: 18 },
   totalLabel: { color: '#FFE0DB', fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.2 },
   totalValue: { color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 38, letterSpacing: -1.4, marginTop: 8 },
@@ -302,7 +304,7 @@ const styles = StyleSheet.create({
   chartDescription: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 17, marginTop: -4, marginBottom: 14 },
   verticalChart: { flexDirection: 'row', gap: 9, paddingTop: 5, paddingRight: 2 },
   weekColumn: { alignItems: 'center', width: 25 },
-  weekValue: { fontFamily: 'Inter_500Medium', fontSize: 9, height: 16, textAlign: 'center' },
+  weekValue: { fontFamily: 'Inter_500Medium', fontSize: 9, height: 20, marginBottom: 6, textAlign: 'center' },
   verticalTrack: { borderRadius: 5, height: 132, justifyContent: 'flex-end', overflow: 'hidden', width: 13 },
   verticalFill: { borderRadius: 5, minHeight: 5, width: '100%' },
   weekAxisLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 9, marginTop: 8 },

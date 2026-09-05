@@ -22,6 +22,72 @@ export const activityColors = {
   Practice: '#788493',
 } as const;
 
+export const activityChartColors = [
+  '#F05D5E',
+  '#2F80ED',
+  '#9B5DE5',
+  '#00A896',
+  '#F4A261',
+  '#E76F51',
+  '#2A9D8F',
+] as const;
+
+export const accentOptions = [
+  { value: 'coral', label: 'Coral', color: '#F56B5D' },
+  { value: 'ocean', label: 'Ocean', color: '#3B82F6' },
+  { value: 'violet', label: 'Violet', color: '#7C5CFC' },
+  { value: 'mint', label: 'Mint', color: '#1C9A72' },
+  { value: 'amber', label: 'Amber', color: '#D98A00' },
+  { value: 'rose', label: 'Rose', color: '#D94F8A' },
+] as const;
+
+export type AccentKey = (typeof accentOptions)[number]['value'];
+
+export const accentPalettes: Record<
+  AccentKey,
+  {
+    light: {
+      primary: string;
+      primaryForeground: string;
+      tint: string;
+      accent: string;
+      accentForeground: string;
+    };
+    dark: {
+      primary: string;
+      primaryForeground: string;
+      tint: string;
+      accent: string;
+      accentForeground: string;
+    };
+  }
+> = {
+  coral: {
+    light: { primary: '#F56B5D', primaryForeground: '#FFFFFF', tint: '#F56B5D', accent: '#FFF0EB', accentForeground: '#C94E43' },
+    dark: { primary: '#FF7C6D', primaryForeground: '#1A1720', tint: '#FF7C6D', accent: '#3B2528', accentForeground: '#FFB1A7' },
+  },
+  ocean: {
+    light: { primary: '#3B82F6', primaryForeground: '#FFFFFF', tint: '#3B82F6', accent: '#EAF2FF', accentForeground: '#1D4ED8' },
+    dark: { primary: '#60A5FA', primaryForeground: '#0E1726', tint: '#60A5FA', accent: '#182C49', accentForeground: '#BFDBFE' },
+  },
+  violet: {
+    light: { primary: '#7C5CFC', primaryForeground: '#FFFFFF', tint: '#7C5CFC', accent: '#F0ECFF', accentForeground: '#5B3FD0' },
+    dark: { primary: '#9B8AFB', primaryForeground: '#171226', tint: '#9B8AFB', accent: '#302751', accentForeground: '#D8D0FF' },
+  },
+  mint: {
+    light: { primary: '#1C9A72', primaryForeground: '#FFFFFF', tint: '#1C9A72', accent: '#E5F7F0', accentForeground: '#08704F' },
+    dark: { primary: '#42C89B', primaryForeground: '#10221C', tint: '#42C89B', accent: '#1D4437', accentForeground: '#A7F3D0' },
+  },
+  amber: {
+    light: { primary: '#D98A00', primaryForeground: '#FFFFFF', tint: '#D98A00', accent: '#FFF4D8', accentForeground: '#9A6100' },
+    dark: { primary: '#F2B94B', primaryForeground: '#241B08', tint: '#F2B94B', accent: '#4A3715', accentForeground: '#FDE68A' },
+  },
+  rose: {
+    light: { primary: '#D94F8A', primaryForeground: '#FFFFFF', tint: '#D94F8A', accent: '#FFE8F1', accentForeground: '#A52E63' },
+    dark: { primary: '#F27AB0', primaryForeground: '#29121E', tint: '#F27AB0', accent: '#4D2338', accentForeground: '#FBCFE8' },
+  },
+};
+
 const colors = {
   light: {
     // Legacy aliases (kept for backward compatibility)

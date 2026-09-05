@@ -76,6 +76,14 @@ export function LogForm({
     setError('');
   };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
+
   const save = () => {
     const durationMinutes = Number(duration);
     if (!activityTypes.length) {
@@ -95,17 +103,22 @@ export function LogForm({
       note,
     });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    router.back();
+    handleBack();
   };
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <KeyboardAwareScrollViewCompat
-        contentContainerStyle={{
-          paddingTop: Math.max(insets.top, Platform.OS === 'web' ? 67 : 16) + 12,
-          paddingBottom: insets.bottom + 26,
-          paddingHorizontal: 20,
-        }}
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={[
+          styles.scrollContainer,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === 'web' ? 67 : 16) + 12,
+            paddingBottom: insets.bottom + 26,
+            paddingHorizontal: 20,
+            backgroundColor: colors.background,
+          },
+        ]}
       >
         <View style={styles.sheetHeader}>
           <View style={styles.headerCopy}>
@@ -124,7 +137,7 @@ export function LogForm({
           <IconButton
             icon="x"
             accessibilityLabel={editing ? 'Close edit log' : 'Close add log'}
-            onPress={() => router.back()}
+            onPress={handleBack}
           />
         </View>
 
@@ -342,6 +355,7 @@ export function LogForm({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  scrollContainer: { flexGrow: 1 },
   sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 24 },
   headerCopy: { flex: 1 },
   eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.4, marginBottom: 7 },
