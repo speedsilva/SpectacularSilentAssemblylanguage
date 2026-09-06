@@ -4,7 +4,6 @@ import { Alert, Platform } from 'react-native';
 import { ImportedLog } from '@/data/importedLogs';
 
 const headers = [
-  'activityId',
   'languageCode',
   'attributedDate',
   'duration',
@@ -14,19 +13,14 @@ const headers = [
   'note',
 ];
 
-function escapeCsv(value: string | number) {
+function escapeCsv(value: string | number | undefined | null) {
+  if (value === undefined || value === null) return '';
   const text = String(value);
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function getActivityId(log: ImportedLog) {
-  if (log.id.startsWith('manual-')) return 'manual';
-  return log.id.split('-')[0] || 'manual';
-}
-
 export function logsToCsv(logs: ImportedLog[]) {
   const rows = logs.map((log) => [
-    getActivityId(log),
     log.languageCode,
     log.attributedDate,
     log.durationMs,
@@ -37,7 +31,7 @@ export function logsToCsv(logs: ImportedLog[]) {
   ]);
 
   return [headers, ...rows]
-    .map((row) => row.map((value) => escapeCsv(value)).join(','))
+    .map((row) => row.map((value) => escapeCsv(value as string | number)).join(','))
     .join('\r\n');
 }
 
