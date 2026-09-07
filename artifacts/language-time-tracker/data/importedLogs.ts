@@ -8,7 +8,8 @@ export interface ImportedLog {
   nickname: string;
   note: string;
   activityTypes?: string[];
-  activityMode?: 'Active' | 'Freeflow' | 'Passive';
+  // We added 'Sentence Mining' to the allowed list below!
+  activityMode?: 'Active' | 'Freeflow' | 'Passive' | 'Sentence Mining';
 }
 
 export const importedLogs: ImportedLog[] = [

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { activityChartColors, activityColors } from '@/constants/colors';
+import { useTabBarVisibility } from '@/context/TabBarContext';
 import {
   ActivityType,
   formatDuration,
@@ -13,14 +14,172 @@ import {
   getLanguageName,
   getWeekStart,
   useTracker,
+  ImportedLog
 } from '@/context/TrackerContext';
 import { ActivityLegend, IconButton, LoadingState, ScreenHeader, SectionTitle, uiStyles } from '@/components/TrackerUI';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const toLocalKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+function HeatmapSection({ logs }: { logs: ImportedLog[] }) {
+  const colors = useColors();
+  const [cursor, setCursor] = useState(new Date());
+  const [viewMode, setViewMode] = useState<'year' | 'month'>('year');
+
+  const shiftPeriod = (amount: number) => {
+    setCursor(curr => {
+      const next = new Date(curr);
+      if (viewMode === 'year') next.setFullYear(curr.getFullYear() + amount);
+      else next.setMonth(curr.getMonth() + amount);
+      return next;
+    });
+  };
+
+  const toggleMode = () => setViewMode(m => m === 'year' ? 'month' : 'year');
+
+  const { weeks, periodMs, periodActiveDays, periodMax, dayMap, startKey, endKey, monthLabels } = useMemo(() => {
+    const start = new Date(cursor.getFullYear(), viewMode === 'year' ? 0 : cursor.getMonth(), 1, 12);
+    const end = new Date(cursor.getFullYear(), viewMode === 'year' ? 11 : cursor.getMonth() + 1, 0, 12);
+
+    const gridStart = new Date(start);
+    const startDay = gridStart.getDay();
+    const diffStart = startDay === 0 ? -6 : 1 - startDay;
+    gridStart.setDate(gridStart.getDate() + diffStart);
+
+    const gridEnd = new Date(end);
+    const endDay = gridEnd.getDay();
+    const diffEnd = endDay === 0 ? 0 : 7 - endDay;
+    gridEnd.setDate(gridEnd.getDate() + diffEnd);
+
+    const weekArr: string[][] = [];
+    let curr = new Date(gridStart);
+    while (curr <= gridEnd) {
+      const week: string[] = [];
+      for (let i = 0; i < 7; i++) {
+        week.push(toLocalKey(curr));
+        curr.setDate(curr.getDate() + 1);
+      }
+      weekArr.push(week);
+    }
+
+    const mLabels: { label: string; index: number }[] = [];
+    let currentMonth = -1;
+    weekArr.forEach((week, index) => {
+      const midWeek = new Date(`${week[3]}T12:00:00`);
+      const m = midWeek.getMonth();
+      if (m !== currentMonth) {
+        mLabels.push({ label: midWeek.toLocaleDateString(undefined, { month: 'short' }), index });
+        currentMonth = m;
+      }
+    });
+
+    const dMap = new Map<string, number>();
+    logs.forEach(l => {
+      dMap.set(l.attributedDate, (dMap.get(l.attributedDate) || 0) + l.durationMs);
+    });
+
+    let ms = 0;
+    let days = 0;
+    let max = 1;
+    const sKey = toLocalKey(start);
+    const eKey = toLocalKey(end);
+
+    for (const [key, val] of dMap.entries()) {
+      if (key >= sKey && key <= eKey) {
+        if (val > 0) days++;
+        ms += val;
+        if (val > max) max = val;
+      }
+    }
+
+    return { weeks: weekArr, periodMs: ms, periodActiveDays: days, periodMax: max, dayMap: dMap, startKey: sKey, endKey: eKey, monthLabels: mLabels };
+  }, [cursor, viewMode, logs]);
+
+  return (
+    <View style={[styles.chartCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.heatmapHeader}>
+        <SectionTitle title="Heatmap" />
+        <View style={styles.heatmapControls}>
+          <IconButton icon="chevron-left" accessibilityLabel="Previous" onPress={() => shiftPeriod(-1)} />
+          <Pressable onPress={toggleMode} hitSlop={8}>
+            <Text style={[styles.heatmapToggleLabel, { color: colors.primary }]}>
+              {viewMode === 'year' 
+                ? cursor.getFullYear() 
+                : cursor.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}
+            </Text>
+          </Pressable>
+          <IconButton icon="chevron-right" accessibilityLabel="Next" onPress={() => shiftPeriod(1)} />
+        </View>
+      </View>
+
+      <Text style={[styles.chartDescription, { color: colors.mutedForeground, marginTop: -8 }]}>
+        {formatDuration(periodMs)} tracked across {periodActiveDays} active {periodActiveDays === 1 ? 'day' : 'days'}.
+      </Text>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View style={{ paddingTop: viewMode === 'year' ? 18 : 0 }}>
+          {viewMode === 'year' && (
+            <View style={styles.heatmapMonthLabels}>
+              {monthLabels.map((ml, i) => (
+                <Text key={i} style={[styles.heatmapMonthLabel, { color: colors.mutedForeground, left: ml.index * 16 }]}>
+                  {ml.label}
+                </Text>
+              ))}
+            </View>
+          )}
+          <View style={styles.heatmapGrid}>
+            {weeks.map((week, wIdx) => (
+              <View key={wIdx} style={styles.heatmapColumn}>
+                {week.map((dayKey) => {
+                  const val = dayMap.get(dayKey) || 0;
+                  const inPeriod = dayKey >= startKey && dayKey <= endKey;
+                  const intensity = val > 0 ? Math.max(0.25, val / periodMax) : 0;
+
+                  return (
+                    <View 
+                      key={dayKey} 
+                      style={[
+                        styles.heatmapCell,
+                        {
+                          backgroundColor: !inPeriod ? 'transparent' : (val > 0 ? colors.primary : colors.muted),
+                          opacity: !inPeriod ? 0 : (val > 0 ? intensity : 0.4)
+                        }
+                      ]} 
+                    />
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
 
 export default function StatsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { logs, isLoading } = useTracker();
+  const { setIsTabBarVisible } = useTabBarVisibility();
   const [view, setView] = useState<'weeks' | 'activities'>('weeks');
+
+  const lastOffsetY = useRef(0);
+
+  const handleScroll = (event: any) => {
+    const currentOffsetY = event.nativeEvent.contentOffset.y;
+    const diff = currentOffsetY - lastOffsetY.current;
+
+    if (currentOffsetY <= 15) {
+      setIsTabBarVisible(true);
+    } else if (diff > 3) {
+      setIsTabBarVisible(false);
+    } else if (diff < -3) {
+      setIsTabBarVisible(true);
+    }
+
+    lastOffsetY.current = currentOffsetY;
+  };
 
   const weekly = useMemo(() => {
     const grouped = new Map<string, number>();
@@ -79,6 +238,8 @@ export default function StatsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[
@@ -126,20 +287,22 @@ export default function StatsScreen() {
           <SectionTitle title={view === 'weeks' ? 'Weekly time' : 'Time by activity'} />
           {view === 'weeks'
             ? <WeeklyVerticalChart weekly={weekly} maxValue={maxValue} />
-            : activities.map(({ label, type, value }) => (
+            : activities.map(({ label, type, value }, index) => (
                 <BarRow
                   key={label}
                   label={label}
                   value={value}
                   maxValue={maxValue}
                   trailing={formatDuration(value)}
-                  color={activityColors[type]}
+                  color={activityChartColors[index % activityChartColors.length]}
                 />
               ))}
           {!weekly.length && view === 'weeks' ? (
             <Text style={[styles.noData, { color: colors.mutedForeground }]}>Log a session to start your weekly trend.</Text>
           ) : null}
         </View>
+
+        <HeatmapSection logs={logs} />
 
         <View style={[styles.chartCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <SectionTitle title="Activity mix" />
@@ -302,6 +465,14 @@ const styles = StyleSheet.create({
   segmentText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   chartCard: { borderRadius: 20, borderWidth: 1, padding: 16, marginBottom: 18 },
   chartDescription: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 17, marginTop: -4, marginBottom: 14 },
+  heatmapHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  heatmapControls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  heatmapToggleLabel: { fontFamily: 'Inter_700Bold', fontSize: 14, minWidth: 60, textAlign: 'center' },
+  heatmapGrid: { flexDirection: 'row', paddingTop: 6, paddingBottom: 2, paddingRight: 4 },
+  heatmapColumn: { gap: 4, marginRight: 4 },
+  heatmapCell: { width: 12, height: 12, borderRadius: 3 },
+  heatmapMonthLabels: { position: 'absolute', top: 0, left: 0, right: 0, height: 16 },
+  heatmapMonthLabel: { position: 'absolute', fontFamily: 'Inter_600SemiBold', fontSize: 10 },
   verticalChart: { flexDirection: 'row', gap: 9, paddingTop: 5, paddingRight: 2 },
   weekColumn: { alignItems: 'center', width: 25 },
   weekValue: { fontFamily: 'Inter_500Medium', fontSize: 9, height: 20, marginBottom: 6, textAlign: 'center' },

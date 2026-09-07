@@ -1,22 +1,43 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { getLanguageName, useTracker } from '@/context/TrackerContext';
+import { useTabBarVisibility } from '@/context/TabBarContext';
 import { ActivityLegend, IconButton, LoadingState, LogRow, ScreenHeader, uiStyles } from '@/components/TrackerUI';
 
 export default function ActivitiesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { logs, isLoading, removeLog } = useTracker();
+  const { setIsTabBarVisible } = useTabBarVisibility();
   const [search, setSearch] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all');
+
+  const lastOffsetY = useRef(0);
+
+  const handleScroll = (event: any) => {
+    const currentOffsetY = event.nativeEvent.contentOffset.y;
+    const diff = currentOffsetY - lastOffsetY.current;
+
+    if (currentOffsetY <= 15) {
+      setIsTabBarVisible(true);
+    } else if (diff > 3) {
+      setIsTabBarVisible(false);
+    } else if (diff < -3) {
+      setIsTabBarVisible(true);
+    }
+
+    lastOffsetY.current = currentOffsetY;
+  };
+
   const languages = useMemo(
     () => ['all', ...Array.from(new Set(logs.map((log) => log.languageCode))).sort()],
     [logs],
   );
+
   const filteredLogs = useMemo(() => {
     const query = search.trim().toLowerCase();
     return [...logs]
@@ -45,6 +66,8 @@ export default function ActivitiesScreen() {
       <FlatList
         data={filteredLogs}
         keyExtractor={(item) => item.id}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
         renderItem={({ item }) => (
           <LogRow
             log={item}

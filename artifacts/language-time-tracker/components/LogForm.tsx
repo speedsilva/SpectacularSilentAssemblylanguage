@@ -13,13 +13,22 @@ import {
   languageNames,
   NewLogInput,
   getActivityType,
+  getActivityMetadata
 } from '@/context/TrackerContext';
 import { activityColors } from '@/constants/colors';
 import { ActivityPill, IconButton, PrimaryButton } from '@/components/TrackerUI';
 
-const languageOptions = ['pt', 'es', 'en', 'fr', 'de', 'it', 'ja', 'other'];
+const languageOptions = ['pt', 'es', 'fr', 'yue', 'other'];
+const customLanguageNames: Record<string, string> = {
+  pt: 'Portuguese',
+  es: 'Spanish',
+  fr: 'French',
+  yue: 'Cantonese',
+  other: 'Other'
+};
+
 const activityOptions = Object.keys(activityColors) as ActivityType[];
-const modeOptions: ActivityMode[] = ['Active', 'Freeflow', 'Passive'];
+const modeOptions: ActivityMode[] = ['Active', 'Freeflow', 'Passive', 'Sentence Mining'];
 const durationSteps = [1, 5, 15];
 
 function initialActivityTypes(log?: ImportedLog): ActivityType[] {
@@ -27,7 +36,7 @@ function initialActivityTypes(log?: ImportedLog): ActivityType[] {
     activityOptions.includes(value as ActivityType),
   );
   if (stored?.length) return stored;
-  return log ? [getActivityType(log.activityName)] : ['Reading'];
+  return log ? [getActivityType(log.activityName)] : ['Listening'];
 }
 
 export function LogForm({
@@ -41,25 +50,22 @@ export function LogForm({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+
+  const [attributedDate, setAttributedDate] = useState(
+    initialLog?.attributedDate ?? new Date().toISOString().slice(0, 10)
+  );
   const [languageCode, setLanguageCode] = useState(initialLog?.languageCode ?? 'pt');
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>(initialActivityTypes(initialLog));
   const [activityMode, setActivityMode] = useState<ActivityMode>(
     initialLog?.activityMode ?? 'Freeflow',
   );
-  const [activityName, setActivityName] = useState(
-    initialLog?.activityName ?? 'Reading practice',
-  );
+  const [nickname, setNickname] = useState(initialLog?.nickname ?? '');
   const [duration, setDuration] = useState(
     initialLog ? String(Math.max(1, Math.round(initialLog.durationMs / 60000))) : '30',
   );
   const [note, setNote] = useState(initialLog?.note ?? '');
   const [modeOpen, setModeOpen] = useState(false);
   const [error, setError] = useState('');
-
-  const activitySummary = useMemo(
-    () => activityTypes.length ? activityTypes.join(' + ') : 'Choose an activity',
-    [activityTypes],
-  );
 
   const toggleActivityType = (type: ActivityType) => {
     setActivityTypes((current) =>
@@ -94,14 +100,18 @@ export function LogForm({
       setError('Enter a duration between 1 and 720 minutes.');
       return;
     }
+
     onSave({
       languageCode,
       activityTypes,
       activityMode,
-      activityName,
+      activityName: getActivityMetadata(activityTypes, activityMode).name,
+      nickname,
+      attributedDate,
       durationMinutes,
       note,
-    });
+    } as any);
+
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
     handleBack();
   };
@@ -128,11 +138,6 @@ export function LogForm({
             <Text style={[styles.title, { color: colors.foreground }]}>
               {editing ? 'Edit your time' : 'Log your time'}
             </Text>
-            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-              {editing
-                ? 'Update the activity details below.'
-                : 'Start time is calculated from now minus the duration.'}
-            </Text>
           </View>
           <IconButton
             icon="x"
@@ -140,6 +145,20 @@ export function LogForm({
             onPress={handleBack}
           />
         </View>
+
+        <Text style={[styles.label, { color: colors.foreground, marginTop: 0 }]}>Date (YYYY-MM-DD)</Text>
+        <TextInput
+          accessibilityLabel="Date"
+          testID="Date"
+          value={attributedDate}
+          onChangeText={setAttributedDate}
+          placeholder="YYYY-MM-DD"
+          placeholderTextColor={colors.mutedForeground}
+          style={[
+            styles.input,
+            { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
+          ]}
+        />
 
         <Text style={[styles.label, { color: colors.foreground }]}>Language</Text>
         <View style={styles.optionWrap}>
@@ -167,7 +186,7 @@ export function LogForm({
                     { color: selected ? colors.card : colors.mutedForeground },
                   ]}
                 >
-                  {languageNames[code]}
+                  {customLanguageNames[code] || languageNames[code] || code}
                 </Text>
               </Pressable>
             );
@@ -257,11 +276,11 @@ export function LogForm({
 
         <Text style={[styles.label, { color: colors.foreground }]}>What did you do?</Text>
         <TextInput
-          accessibilityLabel="Activity name"
-          testID="Activity name"
-          value={activityName}
-          onChangeText={setActivityName}
-          placeholder={`${activitySummary} practice`}
+          accessibilityLabel="Nickname"
+          testID="Nickname"
+          value={nickname}
+          onChangeText={setNickname}
+          placeholder="E.g., YouTube (pt-pt), Book chapter, etc."
           placeholderTextColor={colors.mutedForeground}
           style={[
             styles.input,
@@ -323,11 +342,6 @@ export function LogForm({
             ))}
           </View>
         </View>
-        <Text style={[styles.helperText, { color: colors.mutedForeground }]}>
-          {editing
-            ? `This session is ${duration || '0'} minutes long.`
-            : `The session will be saved with a start time of ${duration || '0'} minutes ago.`}
-        </Text>
 
         <Text style={[styles.label, { color: colors.foreground }]}>Note (optional)</Text>
         <TextInput
@@ -360,13 +374,12 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1 },
   eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.4, marginBottom: 7 },
   title: { fontFamily: 'Inter_700Bold', fontSize: 28, letterSpacing: -0.7 },
-  subtitle: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, marginTop: 7, maxWidth: 280 },
   label: { fontFamily: 'Inter_700Bold', fontSize: 13, marginBottom: 7, marginTop: 18 },
   sectionHint: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginBottom: 10 },
   optionWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  languageOption: { borderRadius: 14, borderWidth: 1, minWidth: 84, paddingHorizontal: 10, paddingVertical: 9 },
+  languageOption: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
   languageCode: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 0.7 },
-  languageOptionName: { fontFamily: 'Inter_400Regular', fontSize: 10, marginTop: 3 },
+  languageOptionName: { fontFamily: 'Inter_400Regular', fontSize: 10, marginTop: 1 },
   activityWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   activityOption: { alignItems: 'center', borderRadius: 12, borderWidth: 1, flexDirection: 'row', gap: 4, padding: 2 },
   selectedCheck: { alignItems: 'center', borderRadius: 8, height: 16, justifyContent: 'center', marginRight: 3, width: 16 },
@@ -385,7 +398,6 @@ const styles = StyleSheet.create({
   durationInputWrap: { alignItems: 'center', borderRadius: 14, borderWidth: 1.5, flex: 1.4, flexDirection: 'row', minHeight: 105, paddingHorizontal: 10 },
   durationInput: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 25, minWidth: 0, textAlign: 'center' },
   minutesSuffix: { fontFamily: 'Inter_500Medium', fontSize: 10, maxWidth: 38 },
-  helperText: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 8 },
   errorText: { fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: 8 },
   saveButton: { marginTop: 24 },
   pressed: { opacity: 0.72, transform: [{ scale: 0.97 }] },

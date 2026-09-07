@@ -2,17 +2,15 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useSettings } from '@/context/SettingsContext';
+import { TabBarProvider, useTabBarVisibility } from '@/context/TabBarContext';
 import { Feather } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { SymbolView } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// IMPORTANT: iOS 26 uses NativeTabs for native tabs with liquid glass support.
-// NativeTabs intentionally does NOT use custom design tokens — liquid glass
-// is a system-level appearance provided by iOS and cannot be overridden.
-// Custom brand colors are applied only on the ClassicTabLayout path (older iOS / Android / web).
 function NativeTabLayout() {
   return (
     <NativeTabs>
@@ -41,36 +39,54 @@ function NativeTabLayout() {
 function ClassicTabLayout() {
   const colors = useColors();
   const { isDark } = useSettings();
+  const insets = useSafeAreaInsets();
   const isIOS = Platform.OS === 'ios';
   const isWeb = Platform.OS === 'web';
+  const { isTabBarVisible } = useTabBarVisibility();
 
   return (
     <Tabs
+      safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedForeground,
         headerShown: false,
         tabBarStyle: {
           position: 'absolute',
-          backgroundColor: isIOS ? 'transparent' : colors.background,
-          borderTopWidth: isWeb ? 1 : 0,
-          borderTopColor: colors.border,
-          elevation: 0,
-          ...(isWeb ? { height: 84 } : {}),
+          display: isTabBarVisible ? 'flex' : 'none',
+          bottom: isWeb ? 20 : Math.max(insets.bottom + 10, 20),
+          left: 45, 
+          right: 45,
+          backgroundColor: isIOS ? 'transparent' : colors.card,
+          borderRadius: 36,
+          borderTopWidth: 0,
+          borderWidth: isIOS ? 0 : 1,
+          borderColor: colors.border,
+          elevation: 8,
+          height: 64,
+          paddingBottom: 0, 
+          paddingTop: 0,    
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.1,
+          shadowRadius: 12,
+        },
+        tabBarItemStyle: {
+          justifyContent: 'center',
+          alignItems: 'center',
+          paddingVertical: 4,
+        },
+        tabBarLabelStyle: {
+          fontFamily: 'Inter_600SemiBold',
+          fontSize: 10,
+          marginTop: 1,
         },
         tabBarBackground: () =>
           isIOS ? (
             <BlurView
               intensity={100}
               tint={isDark ? 'dark' : 'light'}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : isWeb ? (
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: colors.background },
-              ]}
+              style={[StyleSheet.absoluteFill, { borderRadius: 36, overflow: 'hidden' }]}
             />
           ) : null,
       }}
@@ -81,9 +97,9 @@ function ClassicTabLayout() {
           title: 'Home',
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="house" tintColor={color} size={24} />
+              <SymbolView name="house" tintColor={color} size={22} />
             ) : (
-              <Feather name="home" size={22} color={color} />
+              <Feather name="home" size={20} color={color} />
             ),
         }}
       />
@@ -93,9 +109,9 @@ function ClassicTabLayout() {
           title: 'Activities',
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="list.bullet" tintColor={color} size={23} />
+              <SymbolView name="list.bullet" tintColor={color} size={22} />
             ) : (
-              <Feather name="list" size={21} color={color} />
+              <Feather name="list" size={20} color={color} />
             ),
         }}
       />
@@ -105,9 +121,9 @@ function ClassicTabLayout() {
           title: 'Stats',
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="chart.bar" tintColor={color} size={23} />
+              <SymbolView name="chart.bar" tintColor={color} size={22} />
             ) : (
-              <Feather name="bar-chart-2" size={21} color={color} />
+              <Feather name="bar-chart-2" size={20} color={color} />
             ),
         }}
       />
@@ -119,5 +135,10 @@ export default function TabLayout() {
   if (isLiquidGlassAvailable()) {
     return <NativeTabLayout />;
   }
-  return <ClassicTabLayout />;
+
+  return (
+    <TabBarProvider>
+      <ClassicTabLayout />
+    </TabBarProvider>
+  );
 }

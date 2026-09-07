@@ -1,9 +1,10 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Alert, Platform } from 'react-native';
-import { ImportedLog } from '@/data/importedLogs';
+import { ImportedLog, getActivityMetadata } from '@/context/TrackerContext';
 
 const headers = [
+  'activityId',
   'languageCode',
   'attributedDate',
   'duration',
@@ -19,8 +20,21 @@ function escapeCsv(value: string | number | undefined | null) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function getExportActivityId(log: ImportedLog) {
+  // If the log was created in the UI, grab the exact ID mapping
+  if (log.activityTypes && log.activityMode) {
+    return getActivityMetadata(log.activityTypes, log.activityMode).id;
+  }
+  // Fallback for older imported logs (pulls the "10102" out of "10102-2025-06-12")
+  const parts = log.id.split('-');
+  if (parts.length > 1 && /^\d+$/.test(parts[0])) return parts[0];
+
+  return '70000';
+}
+
 export function logsToCsv(logs: ImportedLog[]) {
   const rows = logs.map((log) => [
+    getExportActivityId(log),
     log.languageCode,
     log.attributedDate,
     log.durationMs,

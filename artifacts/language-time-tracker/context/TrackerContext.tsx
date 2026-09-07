@@ -14,13 +14,15 @@ import { activityColors } from '@/constants/colors';
 export type { ImportedLog };
 
 export type ActivityType = keyof typeof activityColors;
-export type ActivityMode = 'Active' | 'Freeflow' | 'Passive';
+export type ActivityMode = 'Active' | 'Freeflow' | 'Passive' | 'Sentence Mining';
 
 export interface NewLogInput {
   languageCode: string;
   activityTypes: ActivityType[];
   activityMode: ActivityMode;
   activityName: string;
+  nickname: string;
+  attributedDate: string;
   durationMinutes: number;
   note?: string;
 }
@@ -31,6 +33,8 @@ interface TrackerContextValue {
   addLog: (input: NewLogInput) => void;
   updateLog: (id: string, input: NewLogInput) => void;
   removeLog: (id: string) => void;
+  importLogs: (csvString: string) => void;
+  clearAllLogs: () => void;
 }
 
 const STORAGE_KEY = 'language-time-tracker-logs-v1';
@@ -39,8 +43,9 @@ const TrackerContext = createContext<TrackerContextValue | null>(null);
 export const languageNames: Record<string, string> = {
   pt: 'Portuguese',
   es: 'Spanish',
-  en: 'English',
   fr: 'French',
+  yue: 'Cantonese',
+  en: 'English',
   de: 'German',
   it: 'Italian',
   ja: 'Japanese',
@@ -53,8 +58,9 @@ export const languageNames: Record<string, string> = {
 export const languageColors: Record<string, string> = {
   pt: '#1C9A72',
   es: '#E2A62B',
-  en: '#4A8FE7',
   fr: '#8765D8',
+  yue: '#E25B2B',
+  en: '#4A8FE7',
   de: '#F56B5D',
   it: '#D46192',
   ja: '#2FA789',
@@ -102,6 +108,47 @@ export function getActivityType(activityName: string): ActivityType {
   if (name.includes('grammar')) return 'Grammar';
   if (name.includes('writ')) return 'Writing';
   return 'Practice';
+}
+
+// Master Dictionary for IDs and exact Activity Names
+export function getActivityMetadata(types: ActivityType[], mode: ActivityMode): { id: string; name: string } {
+  const hasReading = types.includes('Reading');
+  const hasListening = types.includes('Listening');
+  const hasSpeaking = types.includes('Speaking');
+  const hasWriting = types.includes('Writing');
+  const hasVocab = types.includes('Vocabulary');
+  const hasGrammar = types.includes('Grammar');
+  const hasPractice = types.includes('Practice' as any);
+
+  if (hasReading && hasListening) {
+    if (mode === 'Active') return { id: '10101', name: 'Interactive Reading w/ Audio' };
+    if (mode === 'Freeflow') return { id: '10102', name: 'Freeflow Reading w/ Audio' };
+    if (mode === 'Sentence Mining') return { id: '10103', name: 'Sentence Mining (Read+Listen)' };
+  } else if (hasReading && hasPractice) {
+    return { id: '20105', name: 'Uncorrected Reading Aloud' };
+  } else if (hasReading) {
+    if (mode === 'Active') return { id: '20101', name: 'Interactive Reading' };
+    if (mode === 'Freeflow') return { id: '20103', name: 'Freeflow Reading' };
+    if (mode === 'Sentence Mining') return { id: '20104', name: 'Sentence Mining (While Reading)' };
+  } else if (hasListening) {
+    if (mode === 'Freeflow') return { id: '30104', name: 'Freeflow Listening' };
+    if (mode === 'Passive') return { id: '30105', name: 'Low-Attention Listening' };
+    if (mode === 'Active') return { id: '30106', name: 'Intensive Listening' };
+  } else if (hasWriting) {
+    if (mode === 'Freeflow') return { id: '40103', name: 'Unassisted writing' };
+  } else if (hasSpeaking && hasPractice) {
+    return { id: '50103', name: 'Speaking alone' };
+  } else if (hasSpeaking) {
+    if (mode === 'Freeflow') return { id: '50102', name: 'Speaking with partner' };
+    if (mode === 'Active') return { id: '50202', name: 'Shadowing' };
+  } else if (hasVocab) {
+    if (mode === 'Freeflow') return { id: '60202', name: 'Vocab Study' };
+  } else if (hasGrammar) {
+    if (mode === 'Freeflow') return { id: '60203', name: 'Grammar Study' };
+    if (mode === 'Active') return { id: '60207', name: 'Test Prep' };
+  }
+
+  return { id: '70000', name: 'Other' };
 }
 
 export function toDateKey(date: Date) {
@@ -210,15 +257,28 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
 
   const addLog = useCallback((input: NewLogInput) => {
     const now = new Date();
-    const start = new Date(now.getTime() - input.durationMinutes * 60000);
+    const todayKey = toDateKey(now);
+
+    let start: Date;
+    if (input.attributedDate === todayKey) {
+      start = new Date(now.getTime() - input.durationMinutes * 60000);
+    } else {
+      start = new Date(`${input.attributedDate}T00:00:00`);
+      if (isNaN(start.getTime())) {
+        start = new Date(now.getTime() - input.durationMinutes * 60000);
+      }
+    }
+
+    const meta = getActivityMetadata(input.activityTypes, input.activityMode);
+
     const newLog: ImportedLog = {
-      id: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      id: `${meta.id}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       languageCode: input.languageCode,
-      attributedDate: toDateKey(now),
+      attributedDate: input.attributedDate || todayKey,
       durationMs: Math.round(input.durationMinutes * 60000),
       startTime: start.toISOString(),
-      activityName: input.activityName.trim() || input.activityTypes.join(' + ') || 'Language practice',
-      nickname: 'Added today',
+      activityName: meta.name,
+      nickname: input.nickname?.trim() || '',
       note: input.note?.trim() ?? '',
       activityTypes: input.activityTypes,
       activityMode: input.activityMode,
@@ -228,22 +288,32 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
 
   const updateLog = useCallback((id: string, input: NewLogInput) => {
     setLogs((current) =>
-      current.map((log) =>
-        log.id === id
-          ? {
-              ...log,
-              languageCode: input.languageCode,
-              durationMs: Math.round(input.durationMinutes * 60000),
-              activityName:
-                input.activityName.trim() ||
-                input.activityTypes.join(' + ') ||
-                'Language practice',
-              note: input.note?.trim() ?? '',
-              activityTypes: input.activityTypes,
-              activityMode: input.activityMode,
-            }
-          : log,
-      ),
+      current.map((log) => {
+        if (log.id !== id) return log;
+        let newStartTime = log.startTime;
+        if (input.attributedDate !== log.attributedDate) {
+          const start = new Date(`${input.attributedDate}T00:00:00`);
+          if (!isNaN(start.getTime())) {
+            newStartTime = start.toISOString();
+          }
+        }
+
+        const meta = getActivityMetadata(input.activityTypes, input.activityMode);
+
+        return {
+          ...log,
+          id: `${meta.id}-${id.split('-').slice(1).join('-')}`,
+          languageCode: input.languageCode,
+          attributedDate: input.attributedDate,
+          durationMs: Math.round(input.durationMinutes * 60000),
+          startTime: newStartTime,
+          activityName: meta.name,
+          nickname: input.nickname?.trim() || '',
+          note: input.note?.trim() ?? '',
+          activityTypes: input.activityTypes,
+          activityMode: input.activityMode,
+        };
+      }),
     );
   }, []);
 
@@ -251,9 +321,59 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
     setLogs((current) => current.filter((log) => log.id !== id));
   }, []);
 
+  const importLogs = useCallback((csvString: string) => {
+    const parseCSV = (str: string) => {
+      const arr: string[][] = [];
+      let quote = false;
+      let col, c;
+      for (let row = col = c = 0; c < str.length; c++) {
+        let cc = str[c], nc = str[c+1];
+        arr[row] = arr[row] || [];
+        arr[row][col] = arr[row][col] || '';
+        if (cc == '"' && quote && nc == '"') { arr[row][col] += cc; ++c; continue; }
+        if (cc == '"') { quote = !quote; continue; }
+        if (cc == ',' && !quote) { ++col; continue; }
+        if (cc == '\r' && nc == '\n' && !quote) { ++row; col = 0; ++c; continue; }
+        if (cc == '\n' && !quote) { ++row; col = 0; continue; }
+        if (cc == '\r' && !quote) { ++row; col = 0; continue; }
+        arr[row][col] += cc;
+      }
+      return arr;
+    };
+
+    const rows = parseCSV(csvString.trim());
+    if (rows.length <= 1) return;
+
+    const newLogs: ImportedLog[] = [];
+    for (let i = 1; i < rows.length; i++) {
+      const cols = rows[i];
+      if (cols.length >= 8) {
+        const durationMs = Number(cols[3]);
+        newLogs.push({
+          id: `${cols[0] || 'imported'}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}-${i}`,
+          languageCode: cols[1] || 'pt',
+          attributedDate: cols[2] || toDateKey(new Date()),
+          durationMs: isNaN(durationMs) ? 0 : durationMs,
+          startTime: cols[4] || new Date().toISOString(),
+          activityName: cols[5] || 'Imported Log',
+          nickname: cols[6] || '',
+          note: cols[7] || '',
+        });
+      }
+    }
+
+    if (newLogs.length > 0) {
+      setLogs((current) => [...newLogs, ...current]);
+    }
+  }, []);
+
+  const clearAllLogs = useCallback(() => {
+    setLogs([]);
+  }, []);
+
   const value = useMemo(
-    () => ({ logs, isLoading, addLog, updateLog, removeLog }),
-    [addLog, isLoading, logs, removeLog, updateLog],
+    () => ({ logs, isLoading, addLog, updateLog, removeLog, importLogs, clearAllLogs }),
+    [addLog, isLoading, logs, removeLog, updateLog, importLogs, clearAllLogs],
   );
 
   return <TrackerContext.Provider value={value}>{children}</TrackerContext.Provider>;

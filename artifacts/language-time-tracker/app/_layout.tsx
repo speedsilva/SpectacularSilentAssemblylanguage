@@ -37,16 +37,6 @@ function RootLayoutNav() {
   );
 }
 
-function AppProviders() {
-  return (
-    <SettingsProvider>
-      <TrackerProvider>
-        <RootLayoutNav />
-      </TrackerProvider>
-    </SettingsProvider>
-  );
-}
-
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
@@ -65,15 +55,20 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <GestureHandlerRootView>
-            <KeyboardProvider>
-              <AppProviders />
-            </KeyboardProvider>
-          </GestureHandlerRootView>
-        </QueryClientProvider>
-      </ErrorBoundary>
+      {/* Moved SettingsProvider OUTSIDE the ErrorBoundary so the fallback screen can read colors! */}
+      <SettingsProvider>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <GestureHandlerRootView>
+              <KeyboardProvider>
+                <TrackerProvider>
+                  <RootLayoutNav />
+                </TrackerProvider>
+              </KeyboardProvider>
+            </GestureHandlerRootView>
+          </QueryClientProvider>
+        </ErrorBoundary>
+      </SettingsProvider>
     </SafeAreaProvider>
   );
 }

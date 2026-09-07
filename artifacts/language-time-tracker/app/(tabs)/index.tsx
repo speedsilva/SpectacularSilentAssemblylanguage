@@ -1,21 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { useSettings } from '@/context/SettingsContext';
+import { useTabBarVisibility } from '@/context/TabBarContext';
 import { portugueseMilestones, getPortugueseMilestone } from '@/constants/milestones';
 import {
   formatDuration,
-  formatWeekRange,
   getWeekStart,
+  toDateKey,
   useTracker,
 } from '@/context/TrackerContext';
 import {
   IconButton,
   LogRow,
-  ScreenHeader,
   SectionTitle,
   uiStyles,
 } from '@/components/TrackerUI';
@@ -25,8 +25,27 @@ export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const { logs, isLoading } = useTracker();
   const { milestoneTargetHours, setMilestoneTargetHours } = useSettings();
+  const { setIsTabBarVisible } = useTabBarVisibility();
   const [milestoneInput, setMilestoneInput] = useState(String(milestoneTargetHours));
+
   useEffect(() => setMilestoneInput(String(milestoneTargetHours)), [milestoneTargetHours]);
+
+  const lastOffsetY = useRef(0);
+
+  const handleScroll = (event: any) => {
+    const currentOffsetY = event.nativeEvent.contentOffset.y;
+    const diff = currentOffsetY - lastOffsetY.current;
+
+    if (currentOffsetY <= 15) {
+      setIsTabBarVisible(true);
+    } else if (diff > 3) {
+      setIsTabBarVisible(false); // Hide immediately on downward scroll
+    } else if (diff < -3) {
+      setIsTabBarVisible(true); // Show immediately on upward scroll
+    }
+
+    lastOffsetY.current = currentOffsetY;
+  };
 
   const sortedLogs = useMemo(
     () =>
@@ -37,6 +56,7 @@ export default function DashboardScreen() {
       ),
     [logs],
   );
+
   const totalMs = useMemo(() => logs.reduce((sum, log) => sum + log.durationMs, 0), [logs]);
   const currentWeek = getWeekStart(new Date());
   const currentWeekMs = useMemo(
@@ -46,34 +66,83 @@ export default function DashboardScreen() {
         .reduce((sum, log) => sum + log.durationMs, 0),
     [currentWeek, logs],
   );
-  const focusWeek = useMemo(() => {
-    if (currentWeekMs > 0) return currentWeek;
-    const latest = sortedLogs[0];
-    return latest ? getWeekStart(latest.attributedDate) : currentWeek;
-  }, [currentWeek, currentWeekMs, sortedLogs]);
-  const focusWeekLogs = useMemo(
-    () => logs.filter((log) => getWeekStart(log.attributedDate) === focusWeek),
-    [focusWeek, logs],
-  );
-  const focusWeekMs = focusWeekLogs.reduce((sum, log) => sum + log.durationMs, 0);
-  const dayBars = useMemo(() => {
-    const start = new Date(`${focusWeek}T12:00:00`);
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(start);
-      date.setDate(date.getDate() + index);
-      const key = date.toISOString().slice(0, 10);
+
+  const { currentStreak, maxStreak } = useMemo(() => {
+    const activeDates = new Set<string>();
+    logs.forEach(l => { if (l.durationMs > 0) activeDates.add(l.attributedDate); });
+    const sortedDates = Array.from(activeDates).sort();
+
+    if (sortedDates.length === 0) return { currentStreak: 0, maxStreak: 0 };
+
+    let max = 0;
+    let tempStreak = 0;
+    let previousDate: Date | null = null;
+
+    for (let i = 0; i < sortedDates.length; i++) {
+      const d = new Date(`${sortedDates[i]}T12:00:00`);
+      if (!previousDate) {
+        tempStreak = 1;
+      } else {
+        const diffTime = Math.abs(d.getTime() - previousDate.getTime());
+        const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+        if (diffDays === 1) {
+          tempStreak++;
+        } else {
+          tempStreak = 1;
+        }
+      }
+      if (tempStreak > max) max = tempStreak;
+      previousDate = d;
+    }
+
+    let checkDate = new Date();
+    let checkKey = checkDate.toISOString().slice(0,10);
+    let curr = 0;
+
+    if (!activeDates.has(checkKey)) {
+      checkDate.setDate(checkDate.getDate() - 1);
+      checkKey = checkDate.toISOString().slice(0,10);
+    }
+
+    while (activeDates.has(checkKey)) {
+      curr++;
+      checkDate.setDate(checkDate.getDate() - 1);
+      checkKey = checkDate.toISOString().slice(0,10);
+    }
+
+    return { currentStreak: curr, maxStreak: max };
+  }, [logs]);
+
+  const rollingDayBars = useMemo(() => {
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const dates = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      dates.push(d);
+    }
+
+    return dates.map((date) => {
+      const key = toDateKey(date);
+      const val = logs
+        .filter((log) => log.attributedDate === key)
+        .reduce((sum, log) => sum + log.durationMs, 0);
       return {
         label: date.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 1),
-        value: focusWeekLogs
-          .filter((log) => log.attributedDate === key)
-          .reduce((sum, log) => sum + log.durationMs, 0),
+        value: val,
       };
     });
-  }, [focusWeek, focusWeekLogs]);
-  const maxBar = Math.max(...dayBars.map((bar) => bar.value), 1);
+  }, [logs]);
+
+  const rollingTotalMs = rollingDayBars.reduce((sum, bar) => sum + bar.value, 0);
+  const maxBar = Math.max(...rollingDayBars.map((bar) => bar.value), 1);
+
   const activeLanguages = [...new Set(logs.map((log) => log.languageCode))].slice(0, 4);
   const activeWeeks = new Set(logs.map((log) => getWeekStart(log.attributedDate)));
   const recent = sortedLogs.slice(0, 4);
+
   const portugueseHours = useMemo(
     () =>
       logs
@@ -81,6 +150,7 @@ export default function DashboardScreen() {
         .reduce((sum, log) => sum + log.durationMs, 0) / 3600000,
     [logs],
   );
+
   const milestone = getPortugueseMilestone(milestoneTargetHours);
   const milestoneProgress = Math.min(portugueseHours / milestoneTargetHours, 1);
 
@@ -89,6 +159,8 @@ export default function DashboardScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -97,17 +169,29 @@ export default function DashboardScreen() {
           Platform.OS === 'web' && uiStyles.webTop,
         ]}
       >
-        <ScreenHeader
-          eyebrow="LANGUAGE PRACTICE"
-          title="Make time to be understood."
-          subtitle="A clear picture of the hours you are putting in."
-          action={
+        <View style={styles.headerRow}>
+          <View style={styles.headerLeft}>
+            <Text style={[styles.eyebrow, { color: colors.primary }]}>LANGUAGE TRACKER</Text>
+            <Text style={[styles.screenTitle, { color: colors.foreground }]}>InTrack</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>A clear picture of the hours you are putting in.</Text>
+          </View>
+          <View style={styles.headerRight}>
             <View style={styles.headerActions}>
               <IconButton icon="settings" accessibilityLabel="Open settings" onPress={() => router.push('/settings')} />
               <IconButton icon="plus" accessibilityLabel="Add a language log" onPress={() => router.push('/add-log')} />
             </View>
-          }
-        />
+            <View style={styles.streakStack}>
+              <View style={styles.streakStackRow}>
+                <Text style={[styles.streakStackValue, { color: colors.primary }]}>{currentStreak}</Text>
+                <Text style={[styles.streakStackLabel, { color: colors.mutedForeground }]}>Day Streak</Text>
+              </View>
+              <View style={styles.streakStackRow}>
+                <Text style={[styles.streakStackValue, { color: colors.foreground }]}>{maxStreak}</Text>
+                <Text style={[styles.streakStackLabel, { color: colors.mutedForeground }]}>All-Time Best</Text>
+              </View>
+            </View>
+          </View>
+        </View>
 
         <View style={[styles.heroCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.heroTop}>
@@ -206,20 +290,21 @@ export default function DashboardScreen() {
             title="Your rhythm"
             action={
               <Text style={[styles.weekLabel, { color: colors.mutedForeground }]}>
-                {formatWeekRange(focusWeek)}
+                Last 7 days
               </Text>
             }
           />
           <View style={styles.chart}>
-            {dayBars.map((bar, index) => (
-              <View key={`${focusWeek}-${index}`} style={styles.chartColumn}>
+            {rollingDayBars.map((bar, index) => (
+              <View key={`rolling-${index}`} style={styles.chartColumn}>
                 <View style={[styles.chartTrack, { backgroundColor: colors.muted }]}>
                   <View
                     style={[
                       styles.chartBar,
                       {
                         backgroundColor: colors.primary,
-                        height: `${Math.max((bar.value / maxBar) * 100, bar.value ? 10 : 3)}%`,
+                        height: bar.value > 0 ? `${Math.max((bar.value / maxBar) * 100, 10)}%` : '0%',
+                        minHeight: bar.value > 0 ? 4 : 0,
                       },
                     ]}
                   />
@@ -229,7 +314,7 @@ export default function DashboardScreen() {
             ))}
           </View>
           <Text style={[styles.chartFooter, { color: colors.mutedForeground }]}>
-            {formatDuration(focusWeekMs)} logged · {currentWeekMs ? 'this week' : 'most recent active week'}
+            {formatDuration(rollingTotalMs)} logged · over the last 7 days
           </Text>
         </View>
 
@@ -266,7 +351,17 @@ function LoadingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 26 },
+  headerLeft: { flex: 1, paddingRight: 12 },
+  headerRight: { alignItems: 'flex-end', gap: 14 },
   headerActions: { flexDirection: 'row', gap: 8 },
+  eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 11, letterSpacing: 1.5, marginBottom: 8 },
+  screenTitle: { fontFamily: 'Inter_700Bold', fontSize: 30, letterSpacing: -0.8 },
+  subtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 20, marginTop: 8 },
+  streakStack: { alignItems: 'flex-end', justifyContent: 'center', gap: 4 },
+  streakStackRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  streakStackValue: { fontFamily: 'Inter_700Bold', fontSize: 15, lineHeight: 15 },
+  streakStackLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 10, paddingBottom: 1 },
   loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   loadingTitle: { fontFamily: 'Inter_700Bold', fontSize: 20 },
   loadingText: { fontFamily: 'Inter_400Regular', fontSize: 14, marginTop: 8, textAlign: 'center' },
@@ -308,7 +403,7 @@ const styles = StyleSheet.create({
   chart: { flexDirection: 'row', height: 116, gap: 12, marginTop: 10 },
   chartColumn: { alignItems: 'center', flex: 1, gap: 8 },
   chartTrack: { borderRadius: 5, flex: 1, justifyContent: 'flex-end', overflow: 'hidden', width: 10 },
-  chartBar: { borderRadius: 5, minHeight: 3, width: '100%' },
+  chartBar: { borderRadius: 5, width: '100%' },
   chartLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
   chartFooter: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 9 },
   section: { marginBottom: 10 },

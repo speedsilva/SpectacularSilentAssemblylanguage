@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,13 +9,16 @@ import { useSettings } from '@/context/SettingsContext';
 import { useTracker } from '@/context/TrackerContext';
 import { IconButton, uiStyles } from '@/components/TrackerUI';
 import { exportLogsAsSpreadsheet } from '@/utils/csvExport';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { accent, isDark, setAccent, setThemeMode } = useSettings();
-  const { logs } = useTracker();
+  const { logs, importLogs, clearAllLogs } = useTracker();
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -34,6 +37,64 @@ export default function SettingsScreen() {
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleImport = async () => {
+    try {
+      setImporting(true);
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['text/csv', 'text/comma-separated-values', '*/*'],
+        copyToCacheDirectory: true,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+
+      const fileUri = result.assets[0].uri;
+      let fileString = '';
+
+      if (Platform.OS === 'web') {
+         const response = await fetch(fileUri);
+         fileString = await response.text();
+      } else {
+         fileString = await FileSystem.readAsStringAsync(fileUri, {
+           encoding: FileSystem.EncodingType.UTF8,
+         });
+      }
+
+      importLogs(fileString);
+      Alert.alert("Success", "Logs imported successfully!");
+    } catch (e) {
+      Alert.alert("Import Failed", "Could not read the file.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleDeleteAll = () => {
+    if (Platform.OS === 'web') {
+       const confirmed = window.confirm("Are you absolutely sure you want to delete all your tracking history? This cannot be undone.");
+       if (confirmed) {
+         clearAllLogs();
+         alert("All logs have been cleared.");
+       }
+       return;
+    }
+
+    Alert.alert(
+      "Delete All Logs",
+      "Are you absolutely sure you want to delete all your tracking history? This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete All",
+          style: "destructive",
+          onPress: () => {
+            clearAllLogs();
+            Alert.alert("Deleted", "All logs have been cleared.");
+          }
+        }
+      ]
+    );
   };
 
   return (
@@ -248,6 +309,7 @@ export default function SettingsScreen() {
             },
           ]}
         >
+          {/* EXPORT LOGS */}
           <Pressable
             style={styles.cardHeading}
             onPress={handleExport}
@@ -267,32 +329,84 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.headingCopy}>
-              <Text
-                style={[
-                  styles.cardTitle,
-                  { color: colors.foreground },
-                ]}
-              >
-                Export Logs to CSV
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>
+                Export Logs
               </Text>
-
-              <Text
-                style={[
-                  styles.cardHint,
-                  { color: colors.mutedForeground },
-                ]}
-              >
+              <Text style={[styles.cardHint, { color: colors.mutedForeground }]}>
                 {exporting
                   ? 'Generating file...'
-                  : 'Download a spreadsheet copy of all your tracked time.'}
+                  : 'Download a CSV spreadsheet of your tracked time.'}
               </Text>
             </View>
 
-            <Feather
-              name="chevron-right"
-              size={18}
-              color={colors.mutedForeground}
-            />
+            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+          </Pressable>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          {/* IMPORT LOGS */}
+          <Pressable
+            style={styles.cardHeading}
+            onPress={handleImport}
+            disabled={importing}
+          >
+            <View
+              style={[
+                styles.headingIcon,
+                { backgroundColor: colors.accent },
+              ]}
+            >
+              <Feather
+                name="upload"
+                size={17}
+                color={colors.primary}
+              />
+            </View>
+
+            <View style={styles.headingCopy}>
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>
+                Import Logs
+              </Text>
+              <Text style={[styles.cardHint, { color: colors.mutedForeground }]}>
+                {importing
+                  ? 'Reading file...'
+                  : 'Restore logs from a previously exported CSV file.'}
+              </Text>
+            </View>
+
+            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+          </Pressable>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          {/* DELETE ALL LOGS */}
+          <Pressable
+            style={styles.cardHeading}
+            onPress={handleDeleteAll}
+          >
+            <View
+              style={[
+                styles.headingIcon,
+                { backgroundColor: '#F56B5D22' },
+              ]}
+            >
+              <Feather
+                name="trash-2"
+                size={17}
+                color="#F56B5D"
+              />
+            </View>
+
+            <View style={styles.headingCopy}>
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>
+                Delete all logs
+              </Text>
+              <Text style={[styles.cardHint, { color: colors.mutedForeground }]}>
+                Permanently erase all tracking history.
+              </Text>
+            </View>
+
+            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
           </Pressable>
         </View>
       </ScrollView>
@@ -358,6 +472,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     marginTop: 3,
+  },
+  divider: {
+    height: 1,
+    width: '100%',
+    marginVertical: 14,
   },
   accentGrid: {
     flexDirection: 'row',
