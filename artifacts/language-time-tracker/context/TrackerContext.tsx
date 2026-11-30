@@ -28,7 +28,10 @@ export interface NewLogInput {
 }
 
 interface TrackerContextValue {
+  allLogs: ImportedLog[];
   logs: ImportedLog[];
+  languageFilter: string[];
+  toggleLanguageFilter: (code: string) => void;
   isLoading: boolean;
   addLog: (input: NewLogInput) => void;
   updateLog: (id: string, input: NewLogInput) => void;
@@ -78,39 +81,35 @@ export function getLanguageColor(code: string) {
   return languageColors[code] ?? languageColors.other;
 }
 
+// Flag stripe colors for activity side bars
+export function getFlagStripes(code: string): string[] {
+  switch (code.toLowerCase()) {
+    case 'pt': return ['#00662B', '#FF0000']; // Portuguese: Green / Red
+    case 'es': return ['#AA151B', '#F1BF00', '#AA151B']; // Spanish: Red / Yellow / Red
+    case 'fr': return ['#002395', '#FFFFFF', '#ED2939']; // French: Blue / White / Red
+    case 'de': return ['#000000', '#DD0000', '#FFCE00']; // German: Black / Red / Yellow
+    case 'it': return ['#009246', '#FFFFFF', '#CE2B37']; // Italian: Green / White / Red
+    case 'nl': return ['#AE1C28', '#FFFFFF', '#21468B']; // Dutch: Red / White / Blue
+    case 'yue':
+    case 'zh': return ['#DE2910', '#FFDE00', '#DE2910']; // Chinese/Cantonese: Red / Yellow / Red
+    case 'ja': return ['#FFFFFF', '#BC002D', '#FFFFFF']; // Japanese: White / Red / White
+    case 'ko': return ['#FFFFFF', '#CD2E3A', '#0047A0', '#FFFFFF']; // Korean
+    case 'en': return ['#00247D', '#FFFFFF', '#CF142B']; // English: Blue / White / Red
+    default: return [getLanguageColor(code)];
+  }
+}
+
 export function getActivityType(activityName: string): ActivityType {
   const name = activityName.toLowerCase();
   if (name.includes('read') || name.includes('film')) return 'Reading';
-  if (
-    name.includes('listen') ||
-    name.includes('audio') ||
-    name.includes('podcast') ||
-    name.includes('video')
-  ) {
-    return 'Listening';
-  }
-  if (
-    name.includes('speak') ||
-    name.includes('conversation') ||
-    name.includes('talk') ||
-    name.includes('chat')
-  ) {
-    return 'Speaking';
-  }
-  if (
-    name.includes('vocab') ||
-    name.includes('word') ||
-    name.includes('anki') ||
-    name.includes('flash')
-  ) {
-    return 'Vocabulary';
-  }
+  if (name.includes('listen') || name.includes('audio') || name.includes('podcast') || name.includes('video')) return 'Listening';
+  if (name.includes('speak') || name.includes('conversation') || name.includes('talk') || name.includes('chat')) return 'Speaking';
+  if (name.includes('vocab') || name.includes('word') || name.includes('anki') || name.includes('flash')) return 'Vocabulary';
   if (name.includes('grammar')) return 'Grammar';
   if (name.includes('writ')) return 'Writing';
   return 'Practice';
 }
 
-// Master Dictionary for IDs and exact Activity Names
 export function getActivityMetadata(types: ActivityType[], mode: ActivityMode): { id: string; name: string } {
   const hasReading = types.includes('Reading');
   const hasListening = types.includes('Listening');
@@ -151,6 +150,31 @@ export function getActivityMetadata(types: ActivityType[], mode: ActivityMode): 
   return { id: '70000', name: 'Other' };
 }
 
+export function reverseActivityId(idString: string): { types: ActivityType[]; mode: ActivityMode; name: string } {
+  const id = idString.split('-')[0];
+  switch (id) {
+    case '10101': return { types: ['Reading', 'Listening'], mode: 'Active', name: 'Interactive Reading w/ Audio' };
+    case '10102': return { types: ['Reading', 'Listening'], mode: 'Freeflow', name: 'Freeflow Reading w/ Audio' };
+    case '10103': return { types: ['Reading', 'Listening'], mode: 'Sentence Mining', name: 'Sentence Mining (Read+Listen)' };
+    case '20101': return { types: ['Reading'], mode: 'Active', name: 'Interactive Reading' };
+    case '20103': return { types: ['Reading'], mode: 'Freeflow', name: 'Freeflow Reading' };
+    case '20104': return { types: ['Reading'], mode: 'Sentence Mining', name: 'Sentence Mining (While Reading)' };
+    case '20105': return { types: ['Reading', 'Practice'], mode: 'Freeflow', name: 'Uncorrected Reading Aloud' };
+    case '30104': return { types: ['Listening'], mode: 'Freeflow', name: 'Freeflow Listening' };
+    case '30105': return { types: ['Listening'], mode: 'Passive', name: 'Low-Attention Listening' };
+    case '30106': return { types: ['Listening'], mode: 'Active', name: 'Intensive Listening' };
+    case '40103': return { types: ['Writing'], mode: 'Freeflow', name: 'Unassisted writing' };
+    case '50102': return { types: ['Speaking'], mode: 'Freeflow', name: 'Speaking with partner' };
+    case '50103': return { types: ['Speaking', 'Practice'], mode: 'Freeflow', name: 'Speaking alone' };
+    case '50202': return { types: ['Speaking'], mode: 'Active', name: 'Shadowing' };
+    case '60202': return { types: ['Vocabulary'], mode: 'Freeflow', name: 'Vocab Study' };
+    case '60203': return { types: ['Grammar'], mode: 'Freeflow', name: 'Grammar Study' };
+    case '60207': return { types: ['Grammar'], mode: 'Active', name: 'Test Prep' };
+    case '70000': return { types: ['Practice'], mode: 'Freeflow', name: 'Other' };
+    default: return { types: ['Practice'], mode: 'Freeflow', name: 'Imported Activity' };
+  }
+}
+
 export function toDateKey(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -159,10 +183,7 @@ export function toDateKey(date: Date) {
 }
 
 export function getWeekStart(dateInput: Date | string) {
-  const date =
-    typeof dateInput === 'string'
-      ? new Date(`${dateInput.slice(0, 10)}T12:00:00`)
-      : new Date(dateInput);
+  const date = typeof dateInput === 'string' ? new Date(`${dateInput.slice(0, 10)}T12:00:00`) : new Date(dateInput);
   const day = date.getDay();
   const distanceFromMonday = day === 0 ? -6 : 1 - day;
   date.setDate(date.getDate() + distanceFromMonday);
@@ -187,32 +208,22 @@ export function formatCompactDuration(durationMs: number) {
 
 export function formatLogDate(dateKey: string) {
   const date = new Date(`${dateKey.slice(0, 10)}T12:00:00`);
-  return date.toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
+  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function formatWeekRange(weekStart: string) {
   const start = new Date(`${weekStart}T12:00:00`);
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
-  return `${formatter.format(start)} – ${formatter.format(end)}`;
+  const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+  return `${formatter.format(start)} â€“ ${formatter.format(end)}`;
 }
 
 export function formatClock(time: string) {
   if (!time) return '';
   const date = time.includes('T') ? new Date(time) : null;
   if (date && !Number.isNaN(date.getTime())) {
-    return date.toLocaleTimeString(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
   return time.slice(0, 5);
 }
@@ -220,6 +231,7 @@ export function formatClock(time: string) {
 export function TrackerProvider({ children }: { children: ReactNode }) {
   const [logs, setLogs] = useState<ImportedLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [languageFilter, setLanguageFilter] = useState<string[]>(['pt']);
 
   useEffect(() => {
     let mounted = true;
@@ -244,9 +256,7 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
           setIsLoading(false);
         }
       });
-    return () => {
-      mounted = false;
-    };
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
@@ -255,18 +265,21 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
     }
   }, [isLoading, logs]);
 
+  const toggleLanguageFilter = useCallback((code: string) => {
+    setLanguageFilter((current) => 
+      current.includes(code) ? current.filter(c => c !== code) : [...current, code]
+    );
+  }, []);
+
   const addLog = useCallback((input: NewLogInput) => {
     const now = new Date();
     const todayKey = toDateKey(now);
-
     let start: Date;
     if (input.attributedDate === todayKey) {
       start = new Date(now.getTime() - input.durationMinutes * 60000);
     } else {
       start = new Date(`${input.attributedDate}T00:00:00`);
-      if (isNaN(start.getTime())) {
-        start = new Date(now.getTime() - input.durationMinutes * 60000);
-      }
+      if (isNaN(start.getTime())) start = new Date(now.getTime() - input.durationMinutes * 60000);
     }
 
     const meta = getActivityMetadata(input.activityTypes, input.activityMode);
@@ -293,9 +306,7 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
         let newStartTime = log.startTime;
         if (input.attributedDate !== log.attributedDate) {
           const start = new Date(`${input.attributedDate}T00:00:00`);
-          if (!isNaN(start.getTime())) {
-            newStartTime = start.toISOString();
-          }
+          if (!isNaN(start.getTime())) newStartTime = start.toISOString();
         }
 
         const meta = getActivityMetadata(input.activityTypes, input.activityMode);
@@ -349,15 +360,19 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
       const cols = rows[i];
       if (cols.length >= 8) {
         const durationMs = Number(cols[3]);
+        const reverseMeta = reverseActivityId(cols[0] || '');
+
         newLogs.push({
           id: `${cols[0] || 'imported'}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}-${i}`,
           languageCode: cols[1] || 'pt',
           attributedDate: cols[2] || toDateKey(new Date()),
           durationMs: isNaN(durationMs) ? 0 : durationMs,
           startTime: cols[4] || new Date().toISOString(),
-          activityName: cols[5] || 'Imported Log',
+          activityName: cols[5] || reverseMeta.name,
           nickname: cols[6] || '',
           note: cols[7] || '',
+          activityTypes: reverseMeta.types,
+          activityMode: reverseMeta.mode,
         });
       }
     }
@@ -371,9 +386,25 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
     setLogs([]);
   }, []);
 
+  const filteredLogs = useMemo(() => {
+    if (languageFilter.length === 0) return logs;
+    return logs.filter((log) => languageFilter.includes(log.languageCode));
+  }, [logs, languageFilter]);
+
   const value = useMemo(
-    () => ({ logs, isLoading, addLog, updateLog, removeLog, importLogs, clearAllLogs }),
-    [addLog, isLoading, logs, removeLog, updateLog, importLogs, clearAllLogs],
+    () => ({ 
+      allLogs: logs,
+      logs: filteredLogs,
+      languageFilter,
+      toggleLanguageFilter,
+      isLoading, 
+      addLog, 
+      updateLog, 
+      removeLog, 
+      importLogs, 
+      clearAllLogs 
+    }),
+    [logs, filteredLogs, languageFilter, toggleLanguageFilter, isLoading, addLog, updateLog, removeLog, importLogs, clearAllLogs],
   );
 
   return <TrackerContext.Provider value={value}>{children}</TrackerContext.Provider>;

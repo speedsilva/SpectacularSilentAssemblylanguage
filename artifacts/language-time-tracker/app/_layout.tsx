@@ -16,22 +16,60 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { TrackerProvider } from '@/context/TrackerContext';
 import { SettingsProvider, useSettings } from '@/context/SettingsContext';
+import { VocabProvider } from '@/context/VocabContext'; // 1. Imported VocabProvider
+import { useColors } from '@/hooks/useColors';
 
-// Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
 function RootLayoutNav() {
   const { isDark } = useSettings();
+  const colors = useColors();
+
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerBackTitle: 'Back' }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="add-log" options={{ headerShown: false }} />
-        <Stack.Screen name="edit-log" options={{ headerShown: false }} />
-        <Stack.Screen name="settings" options={{ headerShown: false }} />
+      <Stack 
+        screenOptions={{ 
+          headerBackTitle: 'Back',
+          // Global solid background removed so transparent modals can function properly
+        }}
+      >
+        <Stack.Screen 
+          name="(tabs)" 
+          options={{ 
+            headerShown: false, 
+            contentStyle: { backgroundColor: colors.background } 
+          }} 
+        />
+
+        <Stack.Screen 
+          name="add-log" 
+          options={{ 
+            headerShown: false,
+            animation: 'slide_from_bottom',
+            contentStyle: { backgroundColor: colors.background }
+          }} 
+        />
+
+        <Stack.Screen 
+          name="settings" 
+          options={{ 
+            headerShown: false,
+            presentation: 'transparentModal',
+            animation: 'none',
+            contentStyle: { backgroundColor: 'transparent' }
+          }} 
+        />
+
+        <Stack.Screen 
+          name="edit-log" 
+          options={{ 
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background }
+          }} 
+        />
       </Stack>
     </>
   );
@@ -55,14 +93,16 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      {/* Moved SettingsProvider OUTSIDE the ErrorBoundary so the fallback screen can read colors! */}
       <SettingsProvider>
         <ErrorBoundary>
           <QueryClientProvider client={queryClient}>
             <GestureHandlerRootView>
               <KeyboardProvider>
                 <TrackerProvider>
-                  <RootLayoutNav />
+                  {/* 2. Wrapped RootLayoutNav with VocabProvider */}
+                  <VocabProvider> 
+                    <RootLayoutNav />
+                  </VocabProvider>
                 </TrackerProvider>
               </KeyboardProvider>
             </GestureHandlerRootView>

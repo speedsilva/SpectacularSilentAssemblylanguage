@@ -1,14 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
-import { activityChartColors, activityColors } from '@/constants/colors';
+import { activityChartColors } from '@/constants/colors';
 import { useTabBarVisibility } from '@/context/TabBarContext';
 import {
   ActivityType,
   formatDuration,
+  formatLogDate,
+  formatWeekRange,
   getActivityType,
   getLanguageColor,
   getLanguageName,
@@ -20,6 +23,215 @@ import { ActivityLegend, IconButton, LoadingState, ScreenHeader, SectionTitle, u
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const toLocalKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+type BestScale = 'day' | 'week' | 'month' | 'year' | 'custom';
+type CustomUnit = 'day' | 'week' | 'month' | 'year';
+
+function PersonalBestsSection({ logs }: { logs: ImportedLog[] }) {
+  const colors = useColors();
+  const [scale, setScale] = useState<BestScale>('week');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  // Custom states
+  const [customNum, setCustomNum] = useState('30');
+  const [customUnit, setCustomUnit] = useState<CustomUnit>('day');
+
+  const bestRecord = useMemo(() => {
+    if (!logs.length) return null;
+
+    if (scale !== 'custom') {
+      const map = new Map<string, number>();
+      logs.forEach((log) => {
+        let key = log.attributedDate;
+        if (scale === 'week') key = getWeekStart(log.attributedDate);
+        else if (scale === 'month') key = log.attributedDate.slice(0, 7);
+        else if (scale === 'year') key = log.attributedDate.slice(0, 4);
+
+        map.set(key, (map.get(key) || 0) + log.durationMs);
+      });
+
+      let maxKey = '';
+      let maxVal = 0;
+
+      for (const [key, val] of map.entries()) {
+        if (val > maxVal) {
+          maxVal = val;
+          maxKey = key;
+        }
+      }
+
+      let formattedPeriod = maxKey;
+      if (scale === 'day') {
+        formattedPeriod = formatLogDate(maxKey);
+      } else if (scale === 'week') {
+        // Catch both the mangled artifact and actual en-dashes/em-dashes 
+        // and replace them with a standard hyphen
+        formattedPeriod = formatWeekRange(maxKey).replace(/â€“|–|—/g, '-');
+      } else if (scale === 'month') {
+        const [y, m] = maxKey.split('-');
+        const d = new Date(Number(y), Number(m) - 1, 1);
+        formattedPeriod = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      }
+
+      return { durationMs: maxVal, period: formattedPeriod };
+    }
+
+    // SLIDING WINDOW ALGORITHM FOR CUSTOM SCALE
+    const num = parseInt(customNum) || 1;
+    const windowDays = customUnit === 'day' ? num : customUnit === 'week' ? num * 7 : customUnit === 'month' ? num * 30 : num * 365;
+
+    const dayMap = new Map<string, number>();
+    logs.forEach(l => dayMap.set(l.attributedDate, (dayMap.get(l.attributedDate) || 0) + l.durationMs));
+
+    if (dayMap.size === 0) return null;
+
+    const sortedDates = Array.from(dayMap.keys()).sort();
+    const startStr = sortedDates[0];
+    const endStr = sortedDates[sortedDates.length - 1];
+
+    const start = new Date(startStr);
+    const end = new Date(endStr);
+    const dayValues = [];
+    const dateKeys = [];
+
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const key = toLocalKey(d);
+      dayValues.push(dayMap.get(key) || 0);
+      dateKeys.push(key);
+    }
+
+    let currentSum = 0;
+    let maxSum = 0;
+    let bestEndIdx = 0;
+
+    for (let i = 0; i < Math.min(windowDays, dayValues.length); i++) {
+      currentSum += dayValues[i];
+    }
+    maxSum = currentSum;
+    bestEndIdx = Math.min(windowDays - 1, dayValues.length - 1);
+
+    for (let i = windowDays; i < dayValues.length; i++) {
+      currentSum = currentSum + dayValues[i] - dayValues[i - windowDays];
+      if (currentSum > maxSum) {
+        maxSum = currentSum;
+        bestEndIdx = i;
+      }
+    }
+
+    const bestStartIdx = Math.max(0, bestEndIdx - windowDays + 1);
+    const formattedPeriod = `${formatLogDate(dateKeys[bestStartIdx])} - ${formatLogDate(dateKeys[bestEndIdx])}`;
+
+    return { durationMs: maxSum, period: formattedPeriod };
+
+  }, [logs, scale, customNum, customUnit]);
+
+  return (
+    <View style={[styles.chartCard, { backgroundColor: colors.card, borderColor: colors.border, zIndex: 9999, elevation: 9999 }]}>
+      <View style={[styles.bestHeader, { zIndex: 9999 }]}>
+        <SectionTitle title="Personal bests" />
+        <View style={{ position: 'relative', zIndex: 9999 }}>
+          <Pressable
+            onPress={() => setDropdownOpen(!dropdownOpen)}
+            style={[styles.bestDropdownTrigger, { backgroundColor: colors.muted }]}
+          >
+            <Text style={[styles.bestDropdownText, { color: colors.foreground }]}>
+              {scale === 'day' ? 'Best Day' : scale === 'week' ? 'Best Week' : scale === 'month' ? 'Best Month' : scale === 'year' ? 'Best Year' : 'Best Custom'}
+            </Text>
+            <Feather name={dropdownOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />
+          </Pressable>
+
+          {dropdownOpen && (
+            <View style={[styles.bestDropdownMenu, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              {[
+                { key: 'day', label: 'Best Day' },
+                { key: 'week', label: 'Best Week' },
+                { key: 'month', label: 'Best Month' },
+                { key: 'year', label: 'Best Year' },
+                { key: 'custom', label: 'Best Custom' },
+              ].map((item) => (
+                <Pressable
+                  key={item.key}
+                  style={styles.dropdownOption}
+                  onPress={() => {
+                    setScale(item.key as BestScale);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  <Text style={[styles.dropdownOptionText, { color: colors.foreground }, Platform.OS === 'web' && { userSelect: 'none' } as any]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* Render the Custom Configuration UI */}
+      {scale === 'custom' && (
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, marginBottom: 16, zIndex: 1 }}>
+          <TextInput
+            style={{ 
+              color: colors.foreground, 
+              borderWidth: 1, 
+              borderColor: colors.border, 
+              borderRadius: 8, 
+              paddingHorizontal: 12, 
+              paddingVertical: 8, 
+              width: 60, 
+              textAlign: 'center',
+              fontFamily: 'Inter_600SemiBold'
+            }}
+            value={customNum}
+            onChangeText={(val) => setCustomNum(val.replace(/[^0-9]/g, ''))}
+            keyboardType="numeric"
+            maxLength={3}
+          />
+          <View style={{ flex: 1, flexDirection: 'row', borderWidth: 1, borderColor: colors.border, borderRadius: 8, overflow: 'hidden' }}>
+            {(['day', 'week', 'month', 'year'] as CustomUnit[]).map((u) => (
+              <Pressable
+                key={u}
+                onPress={() => setCustomUnit(u)}
+                style={{ 
+                  flex: 1, 
+                  paddingVertical: 10, 
+                  alignItems: 'center', 
+                  backgroundColor: customUnit === u ? colors.primary : colors.card,
+                  borderRightWidth: u !== 'year' ? 1 : 0,
+                  borderColor: colors.border
+                }}
+              >
+                <Text style={{ 
+                  color: customUnit === u ? colors.primaryForeground : colors.mutedForeground, 
+                  fontSize: 11, 
+                  fontFamily: 'Inter_600SemiBold' 
+                }}>
+                  {u}s
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {bestRecord && bestRecord.durationMs > 0 ? (
+        <View style={styles.bestRecordContent}>
+          <Text style={[styles.bestDuration, { color: colors.primary }]}>
+            {formatDuration(bestRecord.durationMs)}
+          </Text>
+          <Text style={[styles.bestPeriodLabel, { color: colors.foreground }]}>
+            {bestRecord.period}
+          </Text>
+          <Text style={[styles.bestCaption, { color: colors.mutedForeground }]}>
+            Your highest practice volume recorded for a single {scale === 'custom' ? `${customNum} ${customUnit} window` : scale}.
+          </Text>
+        </View>
+      ) : (
+        <Text style={[styles.noData, { color: colors.mutedForeground }]}>No records available yet.</Text>
+      )}
+    </View>
+  );
+}
 
 function HeatmapSection({ logs }: { logs: ImportedLog[] }) {
   const colors = useColors();
@@ -255,7 +467,6 @@ export default function StatsScreen() {
           action={
             <View style={styles.headerActions}>
               <IconButton icon="settings" accessibilityLabel="Open settings" onPress={() => router.push('/settings')} />
-              <IconButton icon="plus" accessibilityLabel="Add a language log" onPress={() => router.push('/add-log')} />
             </View>
           }
         />
@@ -265,6 +476,9 @@ export default function StatsScreen() {
           <Text style={styles.totalValue}>{formatDuration(total)}</Text>
           <Text style={styles.totalCaption}>Across {logs.length.toLocaleString()} sessions</Text>
         </View>
+
+        {/* Personal Bests Dropdown Section */}
+        <PersonalBestsSection logs={logs} />
 
         <View style={[styles.segmented, { backgroundColor: colors.muted }]}>
           <Pressable
@@ -460,6 +674,16 @@ const styles = StyleSheet.create({
   totalLabel: { color: '#FFE0DB', fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.2 },
   totalValue: { color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 38, letterSpacing: -1.4, marginTop: 8 },
   totalCaption: { color: '#FFE0DB', fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: 8 },
+  bestHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  bestDropdownTrigger: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
+  bestDropdownText: { fontFamily: 'Inter_700Bold', fontSize: 12 },
+  bestDropdownMenu: { position: 'absolute', top: 34, right: 0, borderWidth: 1, borderRadius: 12, padding: 4, minWidth: 120, zIndex: 999, elevation: 5 },
+  dropdownOption: { paddingVertical: 8, paddingHorizontal: 10 },
+  dropdownOptionText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  bestRecordContent: { marginTop: 4 },
+  bestDuration: { fontFamily: 'Inter_700Bold', fontSize: 32, letterSpacing: -1 },
+  bestPeriodLabel: { fontFamily: 'Inter_700Bold', fontSize: 14, marginTop: 2 },
+  bestCaption: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 4 },
   segmented: { borderRadius: 14, flexDirection: 'row', padding: 4, marginBottom: 18 },
   segment: { borderRadius: 11, flex: 1, alignItems: 'center', paddingVertical: 10 },
   segmentText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },

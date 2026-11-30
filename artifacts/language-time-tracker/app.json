@@ -22,7 +22,8 @@
       "resizeMode": "contain"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

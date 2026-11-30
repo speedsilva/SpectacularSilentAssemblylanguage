@@ -1,4 +1,6 @@
 packages:
-- 'artifacts/*'
-- 'lib/*'
-- 'scripts'dangerouslyAllowAllBuilds: true
+  - 'artifacts/*'
+  - 'lib/*'
+  - 'scripts'
+
+dangerouslyAllowAllBuilds: true

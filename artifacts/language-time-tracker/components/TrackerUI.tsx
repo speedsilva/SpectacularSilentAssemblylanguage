@@ -14,6 +14,7 @@ import {
   formatCompactDuration,
   formatLogDate,
   getActivityType,
+  getFlagStripes,
   getLanguageColor,
   getLanguageName,
   ImportedLog,
@@ -143,11 +144,13 @@ export function LogRow({
   log,
   onDelete,
   onEdit,
+  onPlay,
   compact = false,
 }: {
   log: ImportedLog;
   onDelete?: () => void;
   onEdit?: () => void;
+  onPlay?: () => void;
   compact?: boolean;
 }) {
   const colors = useColors();
@@ -156,6 +159,8 @@ export function LogRow({
   ) ?? [getActivityType(log.activityName)]);
   const type = types[0] ?? getActivityType(log.activityName);
   const typeLabel = types.join(' + ');
+  const stripes = getFlagStripes(log.languageCode);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -169,7 +174,13 @@ export function LogRow({
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.logMarker, { backgroundColor: getLanguageColor(log.languageCode) }]} />
+      {/* Flag coloured vertical bar */}
+      <View style={styles.flagMarker}>
+        {stripes.map((stripeColor, index) => (
+          <View key={index} style={{ flex: 1, backgroundColor: stripeColor }} />
+        ))}
+      </View>
+
       <View style={styles.logMain}>
         <View style={styles.logTopLine}>
           <Text numberOfLines={1} style={[styles.logName, { color: colors.foreground }]}>
@@ -191,18 +202,37 @@ export function LogRow({
           </Text>
         ) : null}
       </View>
-      {onDelete ? (
-        <Pressable
-          accessibilityLabel={`Delete ${log.activityName}`}
-          testID={`delete-${log.id}`}
-          onPress={onDelete}
-          hitSlop={8}
-          onStartShouldSetResponder={() => true}
-          style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
-        >
-          <Feather name="trash-2" size={16} color={colors.mutedForeground} />
-        </Pressable>
-      ) : null}
+
+      <View style={styles.actionGroup}>
+        {onPlay ? (
+          <Pressable
+            accessibilityLabel={`Re-log ${log.activityName}`}
+            testID={`play-${log.id}`}
+            onPress={(e) => {
+              e.stopPropagation();
+              onPlay();
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+          >
+            <Feather name="play" size={16} color={colors.primary} />
+          </Pressable>
+        ) : null}
+        {onDelete ? (
+          <Pressable
+            accessibilityLabel={`Delete ${log.activityName}`}
+            testID={`delete-${log.id}`}
+            onPress={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+          >
+            <Feather name="trash-2" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -327,7 +357,13 @@ const styles = StyleSheet.create({
     gap: 11,
     marginBottom: 10,
   },
-  logMarker: { width: 4, borderRadius: 3, marginVertical: 2 },
+  flagMarker: {
+    width: 5,
+    borderRadius: 3,
+    marginVertical: 2,
+    overflow: 'hidden',
+    flexDirection: 'column',
+  },
   logMain: { flex: 1, minWidth: 0 },
   logTopLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   logName: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 14 },
@@ -335,7 +371,8 @@ const styles = StyleSheet.create({
   logMeta: { alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 7 },
   logDate: { fontFamily: 'Inter_400Regular', fontSize: 11, flex: 1 },
   logNote: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 7 },
-  deleteButton: { alignSelf: 'center', padding: 5 },
+  actionGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actionButton: { padding: 6 },
   sectionTitleRow: {
     alignItems: 'center',
     flexDirection: 'row',
